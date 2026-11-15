@@ -391,11 +391,16 @@ export async function handleEventButtons(ix: TrackedInteraction) {
 
 		switch (action as ActionKind) {
 			case "attend": {
-				const guildId = interaction.guildId as string;
+				const guildId = interaction.guildId;
+				if (!guildId) {
+					await ix.followUp({ content: "Event sign-ups are only available in a server.", flags: MessageFlags.Ephemeral });
+					return;
+				}
 
 				const event = await prisma.event.findUnique({ where: { id: eventId } });
-				if (!event || !event.publishedThreadId) {
+				if (!event || event.guildId !== guildId || !event.publishedThreadId) {
 					console.warn("Event or publishedThreadId not found");
+					await ix.followUp({ content: "This event is no longer available.", flags: MessageFlags.Ephemeral });
 					return;
 				}
 
@@ -409,10 +414,12 @@ export async function handleEventButtons(ix: TrackedInteraction) {
 					// First check they are not the host or a Co host
 					const cohosts = await prisma.cohostsOnEvent.findMany({ where: { eventId } });
 					if (cohosts.some(c => c.userId === userId)) {
-						await ix.reply({ content: "You're a Co-Host for this event already, no need to sign up.", flags: MessageFlags.Ephemeral });
+						await ix.followUp({ content: "You're a co-host for this event already, no need to sign up.", flags: MessageFlags.Ephemeral });
+						return;
 					}
 					if (event.hostId === userId) {
-						await ix.reply({ content: "You're the host for this event, no need to sign up.", flags: MessageFlags.Ephemeral });
+						await ix.followUp({ content: "You're the host for this event, no need to sign up.", flags: MessageFlags.Ephemeral });
+						return;
 					}
 					const existing = await prisma.eventSignUps.findFirst({ where: { eventId: event.id, userId } });
 					if (!existing) await prisma.eventSignUps.create({ data: { eventId: event.id, userId } });

@@ -5,6 +5,7 @@ import { startReminderWorker } from '../reminders/reminderWorker';
 import { PrismaClient } from '@prisma/client';
 import { registerAllEventDraftCollectors } from '../helpers/eventDraft';
 import { startHourlyWorker } from '../reminders/hourlyWorker';
+import { registerPublishedEventThreadMessages } from '../helpers/eventThreadMessage';
 const prisma = new PrismaClient();
 
 module.exports = {
@@ -26,6 +27,7 @@ module.exports = {
 		}
 
 		await registerAllEventDraftCollectors(client);
+		await registerPublishedEventThreadMessages(client);
 		startReminderWorker(client);
 		startHourlyWorker(client);
 		console.log('Reminder worker started.');

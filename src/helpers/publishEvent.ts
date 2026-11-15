@@ -21,6 +21,7 @@ import { getEventButtons } from "./getEventButtons";
 import { allowedPingRolesEvents } from "./generalConstants";
 import { writeLog } from "./logger";
 import { createOrUpdateGoogleEvent, formatCalendarEvents } from "../commands/googleCalendarBot";
+import { ensureEventThreadMessage } from "./eventThreadMessage";
 
 
 export async function publishEvent(client: Client, guild: Guild, eventId: number) {
@@ -49,7 +50,6 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 	// If already published → edit existing messages (or recreate missing ones)
 	if (publishingEvent.published) {
 		const publishedChannel = await fetchTextChannel(client, publishingEvent.publishedChannelId);
-		const publishedThread = await fetchThread(guild, publishingEvent.publishedThreadId ?? null);
 
 		let channelMsgId = publishingEvent.publishedChannelMessageId ?? null;
 		let threadId = publishingEvent.publishedThreadId ?? null;
@@ -63,14 +63,6 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 			} else {
 				const sent = await publishedChannel.send({ embeds: [embed], components });
 				channelMsgId = sent.id;
-			}
-		}
-
-		// Thread message
-		if (publishedThread) {
-			// Re-archive if we had unarchived earlie
-			if (publishedThread.archived) {
-				try { await publishedThread.setArchived(true, "Restore archived state after edit"); } catch { }
 			}
 		}
 
@@ -92,14 +84,20 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 			});
 		}
 
+		await ensureEventThreadMessage(client, eventId);
 		return;
 	}
 
 	// First-time publish → send new messages
 	const channel = await fetchTextChannel(client, defaultPublishingChannelId);
 	if (!channel) throw new Error(`Publish channel not found: ${defaultPublishingChannelId}`);
-
-	const sentChannel = await channel.send({ content: "Pings: " + getPingString(publishingEvent.type, publishingEvent.subtype), embeds: [embed], flags: MessageFlags.SuppressNotifications, components, allowedMentions: { roles: allowedPingRolesEvents } });
+    const sentChannel = await channel.send({ content: "Pings: " + getPingString(publishingEvent.type, publishingEvent.subtype), embeds: [embed], flags: MessageFlags.SuppressNotifications, components, allowedMentions: { roles: allowedPingRolesEvents } });
+	
+	/* const threadStarter = await channel.send({
+		content: `**${publishingEvent.title}**`,
+		flags: MessageFlags.SuppressNotifications,
+	});
+	*/
 
 	// Send pings message
 	/* await sentChannel.reply({
@@ -110,10 +108,11 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 	// Trigger publish on Google Calendar
 	// await createOrUpdateGoogleEvent(publishingEvent, false, "publish");
 
-	const thread = await sentChannel.startThread({
+	const thread = await channel.threads.create({
 		name: `${publishingEvent.subtype}: ${publishingEvent.title}`,
-		autoArchiveDuration: ThreadAutoArchiveDuration.ThreeDays,
+		autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
 	});
+	await thread.send({ embeds: [embed], components, flags: MessageFlags.SuppressNotifications });
 
 	await prisma.event.update({
 		where: { id: eventId },
@@ -126,6 +125,7 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 			publishedThreadMessageId: null,
 		},
 	});
+	await ensureEventThreadMessage(client, eventId);
 }
 
 export async function addHostToEventThread(guild: Guild, eventId: number) {
@@ -178,11 +178,11 @@ export async function addCoHostsToEventThread(guild: Guild, eventId: number) {
 				try {
 					await thread.members.add(cohostId);
 				} catch (err) {
-					console.warn(`Failed to add host to thread: ${err}`);
+					console.warn(`Failed to add co-host to thread: ${err}`);
 				}
 			}
 		} catch (error) {
-			writeLog(`Error adding host to event thread: ${error}: ` + "error");
+			writeLog(`Error adding co-hosts to event thread: ${error}: ` + "error");
 		}
 	}
 }

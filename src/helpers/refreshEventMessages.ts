@@ -1,8 +1,9 @@
 import { ChannelType, Client, TextChannel, ThreadChannel } from "discord.js";
 import { prisma } from "../utils/prisma";
-import { getEventButtons } from "./getEventButtons"; // or inline from above
 import { buildEventEmbedWithLists } from "./buildEventEmbedWithLists";
+import { getEventButtons } from "./getEventButtons";
 import { fetchMsgInChannel } from "./discordHelpers";
+import { ensureEventThreadMessage } from "./eventThreadMessage";
 
 export async function refreshEventMessages(client: Client, eventId: number) {
 	// Pull everything we need in one go
@@ -31,6 +32,14 @@ export async function refreshEventMessages(client: Client, eventId: number) {
 			await msg?.edit({ embeds: [embed], components });
 		} catch (e) {
 			console.error("Failed to edit published channel message:", e);
+		}
+	}
+
+	if (ev.published && ev.publishedThreadId) {
+		try {
+			await ensureEventThreadMessage(client, eventId);
+		} catch (error) {
+			console.error("Failed to edit published event thread message:", error);
 		}
 	}
 }
