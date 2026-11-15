@@ -236,7 +236,7 @@ async function sendPersonalReminderDM(
 			embeds: [
 				new EmbedBuilder()
 					.setColor(isStarting ? 0x00FF13 : 0xFF9D00)
-					.setTitle(isStarting ? '🔔 Your reminder is starting now' : '⏰ Your reminder is coming up')
+					.setTitle(isStarting ? 'Get reminded!' : 'Your reminder is coming up soon!')
 					.setDescription(message)
 					.addFields({ name: 'Reminder time', value: when }),
 			],
