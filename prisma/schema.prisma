@@ -75,7 +75,7 @@ model UserEventReminder {
 model UserSelfReminder {
   id               		Int              @id @default(autoincrement())
   userId           		String
-  message 				String
+  message 				String @db.VarChar(500)
   remindMeAtTime   		DateTime
   reminderSent	   		Boolean
   StartTimeReminderSent	Boolean
