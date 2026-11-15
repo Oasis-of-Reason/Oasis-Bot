@@ -46,8 +46,6 @@ async function runOnce(client: Client) {
 		},
 		orderBy: { startTime: 'asc' },
 	});
-	if (events.length === 0) return;
-
 	// 2) Gather unique user IDs from signups
 	const userIds = Array.from(new Set(events.flatMap(e => e.signups.map(s => s.userId))));
 
@@ -131,6 +129,123 @@ async function runOnce(client: Client) {
 				}
 			}
 		}
+	}
+
+	await processPersonalReminders(client, now, windowMinutesAgo, horizon);
+}
+
+async function processPersonalReminders(
+	client: Client,
+	now: Date,
+	windowMinutesAgo: Date,
+	horizon: Date,
+) {
+	const reminders = await prisma.userSelfReminder.findMany({
+		where: {
+			remindMeAtTime: {
+				gte: windowMinutesAgo,
+				lte: new Date(horizon.getTime() + 24 * 60 * 60 * 1000),
+			},
+			OR: [
+				{ reminderSent: false },
+				{ StartTimeReminderSent: false },
+			],
+		},
+		orderBy: { remindMeAtTime: 'asc' },
+	});
+
+	if (reminders.length === 0) return;
+
+	const users = await prisma.user.findMany({
+		where: { id: { in: [...new Set(reminders.map(reminder => reminder.userId))] } },
+	});
+	const userPrefs = new Map(users.map(user => [user.id, {
+		reminderMinutesBefore: user.reminderMinutesBefore,
+		reminderNotifications: user.reminderNotifications,
+		eventStartingNotifications: user.eventStartingNotifications,
+	}]));
+
+	for (const reminder of reminders) {
+		const prefs = userPrefs.get(reminder.userId) ?? {
+			reminderMinutesBefore: 30,
+			reminderNotifications: true,
+			eventStartingNotifications: true,
+		};
+		const deltaMinutes = (reminder.remindMeAtTime.getTime() - now.getTime()) / 60000;
+		const unix = Math.floor(reminder.remindMeAtTime.getTime() / 1000);
+
+		if (
+			!reminder.reminderSent &&
+			prefs.reminderNotifications &&
+			prefs.reminderMinutesBefore > 0 &&
+			deltaMinutes >= prefs.reminderMinutesBefore - WINDOW_MINUTES &&
+			deltaMinutes <= prefs.reminderMinutesBefore
+		) {
+			const sent = await sendPersonalReminderDM(
+				client,
+				reminder.userId,
+				reminder.message,
+				unix,
+				'REMINDER',
+			);
+			if (sent) {
+				await prisma.userSelfReminder.updateMany({
+					where: { id: reminder.id, reminderSent: false },
+					data: { reminderSent: true },
+				});
+			}
+			await sleep(PACE_MS);
+		}
+
+		if (
+			!reminder.StartTimeReminderSent &&
+			prefs.eventStartingNotifications &&
+			deltaMinutes >= -WINDOW_MINUTES &&
+			deltaMinutes <= 0
+		) {
+			const sent = await sendPersonalReminderDM(
+				client,
+				reminder.userId,
+				reminder.message,
+				unix,
+				'START',
+			);
+			if (sent) {
+				await prisma.userSelfReminder.updateMany({
+					where: { id: reminder.id, StartTimeReminderSent: false },
+					data: { StartTimeReminderSent: true },
+				});
+			}
+			await sleep(PACE_MS);
+		}
+	}
+}
+
+async function sendPersonalReminderDM(
+	client: Client,
+	userId: string,
+	message: string,
+	unix: number,
+	type: 'REMINDER' | 'START',
+): Promise<boolean> {
+	try {
+		const user = client.users.cache.get(userId) ?? await client.users.fetch(userId);
+		const isStarting = type === 'START';
+		const when = `<t:${unix}:F> (<t:${unix}:R>)`;
+		await user.send({
+			embeds: [
+				new EmbedBuilder()
+					.setColor(isStarting ? 0x00FF13 : 0xFF9D00)
+					.setTitle(isStarting ? '🔔 Your reminder is starting now' : '⏰ Your reminder is coming up')
+					.setDescription(message)
+					.addFields({ name: 'Reminder time', value: when }),
+			],
+			allowedMentions: { parse: [] },
+		});
+		return true;
+	} catch (err) {
+		console.warn(`Failed to send ${type} personal reminder DM to user ${userId}:`, err);
+		return false;
 	}
 }
 

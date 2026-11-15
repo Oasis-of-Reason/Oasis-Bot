@@ -72,6 +72,16 @@ model UserEventReminder {
   @@index([eventId, notificationType])
 }
 
+model UserSelfReminder {
+  id               		Int              @id @default(autoincrement())
+  userId           		String
+  message 				String
+  remindMeAtTime   		DateTime
+  reminderSent	   		Boolean
+  StartTimeReminderSent	Boolean
+
+}
+
 model Cookies {
   id          String        @id // Guild ID
   cookieUsers CookiesUser[]
