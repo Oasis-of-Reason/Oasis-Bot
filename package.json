@@ -1,31 +1,30 @@
 {
-  "dependencies": {
-    "@prisma/client": "^6.16.3",
-    "axios": "^1.13.2",
-    "chrono-node": "^2.9.0",
-    "discord.js": "^14.19.3",
-    "dotenv": "^16.5.0",
-    "googleapis": "^167.0.0",
-    "node-fetch": "^3.3.2"
+  "name": "oasis",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": { "node": ">=22.12 <25" },
+  "overrides": {
+    "@prisma/config": { "deepmerge-ts": "8.0.2", "effect": "3.22.1" }
   },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "node dist/index.js",
-    "build": "tsup src/index.ts --minify",
-    "pm2:start": "pm2 start dist/index.js --name oasis-bot --watch",
-    "pm2:stop": "pm2 stop oasis-bot",
-    "pm2:restart": "pm2 restart oasis-bot",
-    "pm2:logs": "pm2 logs oasis-bot",
-    "pm2:deploy": "npm run pm2:stop && npm run build && npx prisma generate && pm2 start dist/index.js --name oasis-bot --watch && pm2 logs oasis-bot"
+    "dev": "npm run dev --workspace=@oasis/web",
+    "dev:bot": "npm run dev --workspace=@oasis/bot",
+    "db:generate": "prisma generate --schema packages/database/prisma/schema.prisma",
+    "db:validate": "prisma validate --schema packages/database/prisma/schema.prisma",
+    "db:migrate": "node scripts/migrate.mjs",
+    "build": "npm run build:packages && npm run build --workspace=@oasis/bot && npm run build --workspace=@oasis/web",
+    "build:packages": "npm run db:generate && npm run build --workspace=@oasis/shared && npm run build --workspace=@oasis/database",
+    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
+    "typecheck": "npm run typecheck --workspace=@oasis/shared && npm run typecheck --workspace=@oasis/database && npm run typecheck --workspace=@oasis/bot && npm run typecheck --workspace=@oasis/web",
+    "test:database": "node scripts/run-database-tests.mjs",
+    "check:bot": "node scripts/check-bot.mjs",
+    "check:deploy": "node scripts/check-deploy.mjs"
   },
   "devDependencies": {
-    "@types/node-fetch": "^2.6.12",
-    "prisma": "^6.16.3",
-    "tsup": "^8.4.0",
+    "@types/node": "^22.0.0",
+    "prisma": "6.19.3",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3"
-  },
-  "prisma": {
-    "seed": "npx ts-node prisma/seed.ts"
   }
 }

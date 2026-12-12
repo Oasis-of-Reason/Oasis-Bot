@@ -1,0 +1,50 @@
+name: Verify Oasis
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build --workspace=@oasis/bot
+      - run: npm run check:bot
+      - run: npm run build --workspace=@oasis/web
+      - run: npm run check:deploy
+      - name: Start disposable MySQL
+        run: |
+          docker run -d --name oasis-test-db -p 127.0.0.1:33079:3306 -e MYSQL_ROOT_PASSWORD=test-only -e MYSQL_ROOT_HOST=% mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 --lower-case-table-names=1
+          for attempt in $(seq 1 60); do
+            if docker exec -e MYSQL_PWD=test-only oasis-test-db mysql -uroot -e 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker logs oasis-test-db
+          exit 1
+      - name: Verify migrations, data isolation and sessions
+        run: npm run test:database
+        env:
+          ALLOW_DISPOSABLE_DATABASE_TESTS: '1'
+          OASIS_TEST_DATABASE_URL: mysql://root:test-only@127.0.0.1:33079/oasisbot
+      - name: Build deployable images
+        run: |
+          docker build -f deploy/Dockerfile --target web -t oasis-web:test .
+          docker build -f deploy/Dockerfile --target bot -t oasis-bot:test .
+          docker build -f deploy/Dockerfile --target migrate -t oasis-migrate:test .
+      - name: Check production image starts without bundled secrets
+        run: |
+          docker run -d --name oasis-web-check -p 127.0.0.1:33080:3000 oasis-web:test
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:33080/ > /tmp/oasis-home.html; then grep -q 'Good company' /tmp/oasis-home.html; exit 0; fi
+            sleep 1
+          done
+          docker logs oasis-web-check
+          exit 1
+      - if: always()
+        run: docker rm -f oasis-test-db oasis-web-check 2>/dev/null || true

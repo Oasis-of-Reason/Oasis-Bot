@@ -1,0 +1,172 @@
+# Deployment and operations
+
+## Scope and prerequisites
+
+The target is one Docker Compose stack with Linux containers for MySQL, the website, a one-off migration job, an optional bot service, and Caddy for HTTPS. Docker Desktop's Linux engine is now installed and verified on the Windows 11 Pro development PC. A local test-server deployment runs at http://localhost:3100; a production domain is not yet chosen. Use `community.<your-domain>` for the later public website; the bot needs no public subdomain or inbound application port.
+
+On Windows 10/11, install supported Docker Desktop with WSL2 and select Linux containers when ready. On Windows Server, run these images in a supported Linux VM/host; Docker Desktop is not supported there. Do not point these Linux images at the Windows-containers engine. Use Compose 2.24.4+ (`!reset` support) and verify `docker compose version` and `docker info`.
+
+Official references: [Windows prerequisites](https://docs.docker.com/desktop/setup/install/windows-install/), [Compose startup order](https://docs.docker.com/compose/how-tos/startup-order/), [network/firewall behaviour](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
+
+## Configure without exposing credentials
+
+### Local test server on this Windows PC
+
+Docker Desktop is now installed and its Linux engine has been verified. The first run targets the user's test Discord server, not the Oasis production server. Use `compose.local.yaml` with project `oasis-test`, which keeps its database volume separate from production and exposes only `http://localhost:3100` on loopback.
+
+Copy `.env.test.example` to `.env.test` and fill the test application/guild IDs. Map existing roles only; the current test server has an existing `Admin` role and does not have the full community hierarchy. Local test mode permits missing role mappings, but users must still have a configured role. No roles are assigned or created automatically. `OASIS_LOCAL_TEST=1` is accepted only with a loopback APP_URL, enables local HTTP cookies, and cannot be used on a public domain. Production continues to require HTTPS and all five role mappings.
+
+Register `http://localhost:3100/auth/callback` under OAuth2 Redirects in the test Discord application, and put its OAuth2 client secret in `secrets/discord_client_secret`. This is different from the bot token. Keep the value out of chat and Git.
+
+If Discord shows `Invalid OAuth2 redirect_uri`, check the OAuth2 settings of the application whose ID is in `.env.test`. Add the exact callback above and click **Save Changes**. `localhost` and `127.0.0.1`, HTTP and HTTPS, different ports, and a trailing slash are different redirect values. Once saved, restart login from the site's homepage; an old authorization link can have expired state.
+
+If sign-in returns an error, begin again from the configured site origin in the same browser. Server diagnostics report only the login stage and allowlisted error identifiers; do not log authorization URLs, codes, tokens, response bodies or raw provider errors. Error redirects use `APP_URL`, so an internal address such as `0.0.0.0:3000` should never be a user-facing redirect. The callback validates native search parameters from NextRequest's URL wrapper for compatibility with the OAuth library; do not bypass state or PKCE checks to resolve callback errors.
+
+The local Docker stack uses a new database. Existing bot events and cookie balances appear only after restoring the appropriate test database or pointing the test bot at the new database. Do not import production data just to test the interface. Keep the bot profile off until its test guild/channel configuration is checked and any existing test bot process is stopped.
+
+For a fresh local test database, after configuration:
+
+```powershell
+$env:ALLOW_DATABASE_MIGRATIONS = '1'
+try {
+  .\scripts\deploy.ps1 -LocalTest
+} finally {
+  Remove-Item Env:ALLOW_DATABASE_MIGRATIONS -ErrorAction SilentlyContinue
+}
+```
+
+Use `-LocalTest -IncludeBot` only after checking the bot configuration and avoiding duplicate instances. Production deployment uses the original commands below with no `-LocalTest` flag.
+
+The current local bot has now been started and its 36 commands registered in the test guild. It shares the website's MySQL database. Test a balance change using `/cookie-give-admin` and check the Cookies page; create and publish a test event with `/create-event` and `/publish-event`, then refresh Calendar. Drafts currently use the original configured default, `general`; use `/setup-event-channels` to select different existing text channels if desired. A fresh deployment needs its guild channel configuration established before creating events. Google Calendar synchronisation is skipped unless both draft and live Google calendar IDs are configured, so local Discord/website tests work independently of that integration.
+
+### Production configuration
+
+1. Copy `.env.production.example` to `.env.production`. This file contains nonsecret settings only.
+2. Run `node scripts/setup-secrets.mjs` once. It creates ignored `secrets/` files with random database passwords and a 32-byte encryption key. It refuses to overwrite existing files.
+3. Fill the empty Discord bot token, Discord OAuth client secret, VRChat username/password, and Google service-account JSON files locally. The website never receives the bot, VRChat or Google credentials. Google credentials are required only if using that integration.
+4. Fill application/guild/role IDs and channel/calendar IDs in `.env.production`. Do not set `isDev` for the production bot. Each of the five community role IDs must be distinct.
+5. Set `SITE_ADDRESS=community.<your-domain>`, `APP_URL=https://community.<your-domain>` and an ACME contact email. These must use the actual domain before production sign-in can work. Register exactly `${APP_URL}/auth/callback` in the Discord developer application. OAuth requests `identify guilds.members.read`.
+6. Set an immutable release tag in `RELEASE_TAG`, for example `2026-12-12-1`, and use a new tag for the next release.
+
+`node scripts/prepare-deployment.mjs --discover-discord` can prepare missing files, copy existing bot settings from the ignored root `.env`, and identify an unambiguous Oasis guild through read-only Discord requests. It preserves populated settings and does not change remote Discord configuration. Keep Windows ACLs restricted on `secrets/` before copying real credentials. The existing root `.env` is never modified.
+
+The generated database URLs reference `db:3306` and schema `oasisbot`. Keep each URL/password pair consistent. Do not paste real credentials into commands, Git, chat, logs or documentation. On Windows, restrict `secrets/` with NTFS ACLs; POSIX mode bits alone do not protect files there. Back up the secrets securely alongside the operational configuration. Changing the encryption key invalidates access to stored OAuth tokens; perform a deliberate session reset/key rotation.
+
+Compose secrets mount files; they are not an encrypted secrets vault. `.dockerignore` excludes all `.env` files, secrets and service-account files from image builds. The build requires no production credentials. Caddy intentionally has no access log because OAuth callback URLs contain authorization codes.
+
+## Database migration strategy
+
+All eight historical migration files were moved unchanged to `packages/database/prisma/migrations`. New migrations:
+
+- `20261212000000_reconcile_bot_schema`: adds missing reminder/calendar/publication objects only when absent and widens the reminder message field to 500 characters.
+- `20261212000100_website_sessions`: introduces the separate website session table.
+- `20261212000200_event_types_and_index`: reconciles event enums under strict SQL mode and adds the calendar query index.
+
+The original migrations mix upper/lower-case table references. MySQL is configured with `lower_case_table_names=1` **when the new data directory is initialised**. That setting cannot simply be changed on an existing data directory. Use a logical dump/restore into a fresh compatible instance when moving the current database; do not copy an existing Windows MySQL data directory into the Linux volume.
+
+Before touching production:
+
+1. Take a logical backup of the existing database, including `_prisma_migrations`, using the current server's MySQL tools. Use `mysqldump --result-file=...` to avoid shell redirection/encoding problems on Windows. Keep credentials in a local login path or a protected option file.
+2. Restore it to an isolated staging database with the same case setting. Keep production unchanged.
+3. Inspect migration status and actual schema. Check existing event values before enum conversion:
+
+   ```sql
+   SELECT DISTINCT type FROM Event;
+   SELECT DISTINCT subtype FROM Event;
+   SELECT @@lower_case_table_names;
+   ```
+
+   Expected types: `DISCORD`, `VRCHAT`. Expected subtypes: `CINEMA`, `GAMING`, `WELLNESS`, `ART`, `SOCIAL`. Unexpected data causes the strict enum migration to fail rather than silently convert values.
+4. Apply the new migrations to the restored copy, check reminder data and existing event/cookie records, and compare schema using `prisma migrate diff`. If the migration history is missing or differs from the committed files, investigate and baseline/resolve only after comparing the real schema; do not reset the database or mark migrations applied blindly.
+5. Verify account grants and perform a restore rehearsal. Only then enable the production migration job.
+
+Fresh replay and data/session/permission tests were performed against a disposable MySQL 8.4 instance. This does not substitute for checking a real production backup.
+
+The MySQL init script creates distinct bot, website and migration accounts. It runs only on an empty volume. The migration account receives schema privileges with grant option so the migration job can assign table-level application grants after tables exist. The website gets SELECT on Event, EventSignUps and CookiesUser and CRUD on WebSession. The bot gets DML permissions on its own tables and cannot access WebSession; it has no schema-changing privileges. If restoring user accounts separately, reconcile credentials/grants explicitly. These grants assume new service accounts: remove any pre-existing broad grants deliberately before reusing old accounts.
+
+## Release procedure
+
+Keep the old bot stopped during final cutover; reminders and hourly rewards are not safe to run in two bot replicas. A separate test application/guild should be used during staging.
+
+After the staging migration/restore rehearsal and final backup, configure the host and start the new empty MySQL service for restore as required. Copy the logical dump into the container and import it into the `oasisbot` schema using MySQL tools; preserve migration history. A dump produced without `--databases` can be imported into the configured target schema without carrying a source `USE` statement. Do not restore the source server's `mysql` system schema over the new service accounts.
+
+For a fresh installation or an already-prepared/restored target, run from the repository root in PowerShell:
+
+```powershell
+# Explicitly enable reviewed migrations for this deployment invocation.
+$env:ALLOW_DATABASE_MIGRATIONS = '1'
+try {
+  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot config --quiet
+  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot build web bot migrate
+  docker compose --env-file .env.production -f compose.yaml up -d --wait db
+  docker compose --env-file .env.production -f compose.yaml up --no-deps --force-recreate --exit-code-from migrate migrate
+  # Continue only if every preceding command succeeded.
+  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot up -d web bot proxy
+} finally {
+  Remove-Item Env:ALLOW_DATABASE_MIGRATIONS -ErrorAction SilentlyContinue
+}
+```
+
+PowerShell does not automatically stop on nonzero native exit codes. Check `$LASTEXITCODE` after each command, or run the checked helper `scripts/deploy.ps1 -IncludeBot` with `ALLOW_DATABASE_MIGRATIONS=1` set for the invocation. Omit the bot profile/service while first bringing up the website if the original bot still runs. The migration job is deliberately blocked by default.
+
+Create DNS records for the chosen hostname and route only required HTTP/HTTPS traffic to the proxy. On a Windows development PC behind a router, public DNS alone does not provide inbound connectivity; configure the eventual host appropriately. Do not expose MySQL, the Node port, Docker API, or Docker socket. Docker-published ports can bypass UFW on Linux: verify reachability from outside the server.
+
+The base Compose file publishes the web port only to `127.0.0.1:3000` for local inspection. The production override removes it and exposes only the proxy's ports. A production build requires HTTPS for login; use `npm run dev` with its separate local config when testing OAuth over localhost HTTP.
+
+## Verification and health
+
+### Sharing the Windows test deployment through ngrok
+
+Install ngrok and configure its agent token locally. Use the account's assigned HTTPS domain. Copy `.env.public-test.example` to ignored `.env.public-test` and set the domain plus a test guild role ID that grants basic website membership. A `Website Tester` role with no additional Discord permissions is suitable; assign it to testers in Discord. Existing configured Admin access still works. Testers must belong to the configured test guild and have a mapped role.
+
+Add `https://YOUR-NGROK-DOMAIN/auth/callback` under OAuth2 redirects for the test Discord application; retain the localhost redirect for later local testing. Public test mode permits partial role mappings but still requires HTTPS, secure cookies and real Discord authentication. It cannot be combined with local HTTP mode.
+
+From the repository root, update only the website in the existing test project (no new database or migration run):
+
+```powershell
+docker compose --project-name oasis-test --env-file .env.test --env-file .env.public-test -f compose.yaml -f compose.local.yaml -f compose.public-test.yaml build web
+# Continue only after a successful build.
+docker compose --project-name oasis-test --env-file .env.test --env-file .env.public-test -f compose.yaml -f compose.local.yaml -f compose.public-test.yaml up -d --no-deps --wait web
+./scripts/test-tunnel.ps1
+```
+
+The script starts ngrok hidden, forwards only to loopback port 3100, disables request inspection to avoid retaining OAuth callback codes/cookies, and records its PID and start time in ignored `.tools/`. It uses your existing local ngrok configuration; no ngrok token is stored in the repository. Share the HTTPS address after testing Discord sign-in. Free ngrok may show visitors a warning page. The PC must remain awake, with Docker and ngrok running.
+
+Stop public access with `./scripts/test-tunnel.ps1 -Stop`. To switch back to local HTTP login, stop the tunnel first, then run `docker compose --project-name oasis-test --env-file .env.test -f compose.yaml -f compose.local.yaml up -d --no-deps --wait web` and sign in afresh at `http://localhost:3100`. Run the public Compose command again before restarting public access. Do not run `scripts/deploy.ps1 -LocalTest` while sharing, because it restores localhost configuration.
+
+MySQL and the Docker API remain private. No router port forwarding is needed. This is the test database and test Discord application; production backup/cutover requirements still apply separately.
+
+### Routine checks
+
+- The website health endpoint checks configuration and MySQL without returning internal details.
+- The bot heartbeat reflects its Discord gateway connection. Compose health status is diagnostic; Docker does not automatically restart a container just because it becomes unhealthy. Restart policies cover process exits. Monitor and alert on persistent unhealthy states.
+- Check homepage, Discord consent/callback, member-only access, highest-role display, calendar, cookie balance and logout.
+- Confirm drafts/other guilds are absent and website credentials cannot modify event/cookie tables.
+- Confirm data survives container recreation and backups restore successfully.
+- App containers run as non-root, with read-only filesystems, dropped Linux capabilities, no privilege escalation, bounded memory/CPU and rotating logs. Do not add privileged mode, host filesystem mounts or Docker socket access.
+
+## Backup and recovery
+
+The named MySQL volume holds the data; it is not a backup. Take regular logical dumps with the installed MySQL tools or `mysqldump` inside the db container. Write dumps to a file with `--result-file`, copy them out using `docker compose cp`, encrypt/protect them, and keep an off-server copy. Check exit codes, retention and available disk space. Test restoration on an isolated instance.
+
+Never use `docker compose down -v` on a database whose data you need. Recreating app containers is separate from deleting database volumes. Keep the old server database intact until cutover and restoration are verified.
+
+For application rollback, select the previous release's image tag and recreate only the affected app. Do not blindly reverse database migrations or restore an older backup over newer live data. Schema changes here are additive/compatible apart from the explicit event-enum reconciliation; verify older bot compatibility during staging. Retain the old images until the new release is verified.
+
+Keep Docker, the host OS and application dependencies patched. Base image digests are pinned as of 12 December 2026; update them deliberately and rebuild for later security fixes. `npm audit`/image scans inform release review; a pinned digest does not update itself.
+
+The npm overrides for `@prisma/config` select patched `deepmerge-ts` 8.0.2 and Effect 3.22.1 while retaining Prisma 6.19.3. These address tooling advisories without changing the Prisma database/client major version. Recheck or remove the overrides when upgrading Prisma; validate generation, migrations and schema comparison after updates.
+
+## Automated disposable-database tests
+
+The CI workflow starts MySQL on loopback port 33079 with `lower_case_table_names=1`, replays migrations, verifies no schema drift, and checks data access and sessions. It then builds all three application/migration images and checks the website image starts without bundled credentials. CI execution is pending until this branch is run in GitHub Actions. The three Linux images and live MySQL/migration/website stack were also verified locally after Docker Desktop was installed, including schema consistency, restricted account permissions and bot module loading without logging in.
+
+To run the same database tests locally, create a new **disposable** MySQL instance on a nonstandard loopback port, then:
+
+```powershell
+$env:ALLOW_DISPOSABLE_DATABASE_TESTS = '1'
+$env:OASIS_TEST_DATABASE_URL = 'mysql://root:test-only@127.0.0.1:33079/oasisbot'
+npm run test:database
+```
+
+The setup script refuses normal port 3306 and a nonempty database. The sample password is only for an isolated test instance, never production. `npm test` alone runs unit tests and skips the opt-in database integration cases. No test loads the root `.env` as an implicit database target.

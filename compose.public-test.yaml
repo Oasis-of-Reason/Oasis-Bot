@@ -1,0 +1,9 @@
+# Use after compose.local.yaml, within the existing oasis-test project.
+# Only the website changes configuration; the test bot/database stay in place.
+services:
+  web:
+    environment:
+      APP_URL: "${OASIS_PUBLIC_URL:?Set the HTTPS ngrok URL in .env.public-test}"
+      OASIS_LOCAL_TEST: "0"
+      OASIS_PUBLIC_TEST: "1"
+      ROLE_MEMBER_ID: "${OASIS_TEST_MEMBER_ROLE_ID:?Set the test server Website Tester role ID}"
