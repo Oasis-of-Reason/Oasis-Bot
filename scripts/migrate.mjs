@@ -1,0 +1,27 @@
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+
+if (process.env.ALLOW_DATABASE_MIGRATIONS !== '1') {
+  console.error('Migrations disabled. First review a restored backup, then explicitly set ALLOW_DATABASE_MIGRATIONS=1 for the migration run.');
+  process.exit(1);
+}
+if (process.env.DATABASE_URL_FILE) process.env.DATABASE_URL = readFileSync(process.env.DATABASE_URL_FILE, 'utf8').trim();
+if (!process.env.DATABASE_URL) throw new Error('Missing migration database URL');
+const root = path.resolve(import.meta.dirname, '..');
+const result = spawnSync(process.execPath, [path.join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy', '--schema', path.join(root, 'packages/database/prisma/schema.prisma')], { stdio: 'inherit' });
+if (result.status !== 0) process.exit(result.status ?? 1);
+// Grants are narrowly table-scoped. The migration account can grant only its own
+// database privileges; CREATE USER is handled by the database initialisation.
+const { PrismaClient } = await import('@prisma/client');
+const db = new PrismaClient();
+try {
+  for (const table of ['GuildConfig', 'temporary_voice_channels', 'User', 'UserEventReminder', 'UserSelfReminder', 'Cookies', 'CookiesUser', 'Event', 'CohostsOnEvent', 'EventSignUps', 'InterestedSignUps']) {
+    await db.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON oasisbot.\`${table}\` TO 'oasis_bot'@'%'`);
+  }
+  for (const table of ['Event', 'EventSignUps', 'CookiesUser']) {
+    await db.$executeRawUnsafe(`GRANT SELECT ON oasisbot.\`${table}\` TO 'oasis_web'@'%'`);
+  }
+  await db.$executeRawUnsafe("GRANT SELECT, INSERT, UPDATE, DELETE ON oasisbot.`WebSession` TO 'oasis_web'@'%'");
+} finally { await db.$disconnect(); }
+console.log('Migrations and website table grants completed.');

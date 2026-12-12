@@ -1,0 +1,44 @@
+import dotenv from "dotenv";
+import { readFileSync } from "node:fs";
+dotenv.config();
+
+// Docker secrets arrive as files; never print their contents.
+if (!process.env.DISCORD_TOKEN && process.env.DISCORD_TOKEN_FILE) {
+  process.env.DISCORD_TOKEN = readFileSync(process.env.DISCORD_TOKEN_FILE, "utf8").trim();
+}
+if (!process.env.DATABASE_URL && process.env.DATABASE_URL_FILE) {
+  process.env.DATABASE_URL = readFileSync(process.env.DATABASE_URL_FILE, "utf8").trim();
+}
+
+const {
+	DISCORD_TOKEN,
+	DISCORD_CLIENT_ID,
+	DEFAULT_EVENT_DRAFT_CHANNEL_ID,
+	DEFAULT_EVENT_PUBLISHING_DISCORD_CHANNEL_ID,
+	DEFAULT_EVENT_PUBLISHING_VRC_CHANNEL_ID,
+	DEFAULT_EVENT_UPCOMING_EVENTS_CHANNEL_ID,
+	DEFAULT_EVENT_COOKIE_CHANNEL_ID,
+	isDev
+} = process.env;
+if (
+	!DISCORD_TOKEN
+	|| !DISCORD_CLIENT_ID
+	|| !DEFAULT_EVENT_DRAFT_CHANNEL_ID
+	|| !DEFAULT_EVENT_PUBLISHING_DISCORD_CHANNEL_ID
+	|| !DEFAULT_EVENT_PUBLISHING_VRC_CHANNEL_ID
+	|| !DEFAULT_EVENT_UPCOMING_EVENTS_CHANNEL_ID
+	|| !DEFAULT_EVENT_COOKIE_CHANNEL_ID
+) {
+	throw new Error("Missing environment variables");
+}
+
+export const config = {
+	DISCORD_TOKEN,
+	DISCORD_CLIENT_ID,
+	DEFAULT_EVENT_DRAFT_CHANNEL_ID,
+	DEFAULT_EVENT_PUBLISHING_DISCORD_CHANNEL_ID,
+	DEFAULT_EVENT_PUBLISHING_VRC_CHANNEL_ID,
+	DEFAULT_EVENT_UPCOMING_EVENTS_CHANNEL_ID,
+	DEFAULT_EVENT_COOKIE_CHANNEL_ID,
+	isDev
+};

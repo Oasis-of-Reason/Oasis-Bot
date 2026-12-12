@@ -1,0 +1,121 @@
+name: oasis
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app: &app
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
+services:
+  db:
+    image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+    command: ["--lower-case-table-names=1"]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: oasisbot
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+    secrets: [mysql_root_password, mysql_bot_password, mysql_web_password, mysql_migrate_password]
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./deploy/mysql/01-users.sh:/docker-entrypoint-initdb.d/01-users.sh:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "MYSQL_PWD=$$(cat /run/secrets/mysql_root_password) mysql --protocol=socket -uroot -Nse 'SELECT 1' >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    mem_limit: 1g
+    cpus: 1.5
+    logging: *logging
+
+  migrate:
+    <<: *app
+    image: oasis-migrate:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: deploy/Dockerfile, target: migrate }
+    restart: "no"
+    environment:
+      DATABASE_URL_FILE: /run/secrets/migrate_database_url
+      ALLOW_DATABASE_MIGRATIONS: "${ALLOW_DATABASE_MIGRATIONS:-0}"
+    secrets: [migrate_database_url]
+    depends_on: { db: { condition: service_healthy } }
+    networks: [database]
+    mem_limit: 512m
+    cpus: 1
+
+  web:
+    <<: *app
+    image: oasis-web:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: deploy/Dockerfile, target: web }
+    env_file: ${OASIS_SETTINGS_FILE:-.env.production}
+    environment:
+      DATABASE_URL_FILE: /run/secrets/web_database_url
+      DISCORD_CLIENT_SECRET_FILE: /run/secrets/discord_client_secret
+      TOKEN_ENCRYPTION_KEY_FILE: /run/secrets/token_encryption_key
+    secrets: [web_database_url, discord_client_secret, token_encryption_key]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    networks: [frontend, database, outbound]
+    ports: ["127.0.0.1:3000:3000"]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    mem_limit: 512m
+    cpus: 1
+
+  bot:
+    <<: *app
+    image: oasis-bot:${RELEASE_TAG:-local}
+    build: { context: ., dockerfile: deploy/Dockerfile, target: bot }
+    profiles: [bot]
+    env_file: ${OASIS_SETTINGS_FILE:-.env.production}
+    environment:
+      DATABASE_URL_FILE: /run/secrets/bot_database_url
+      DISCORD_TOKEN_FILE: /run/secrets/discord_bot_token
+      VRC_USERNAME_FILE: /run/secrets/vrc_username
+      VRC_PASSWORD_FILE: /run/secrets/vrc_password
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_calendar_credentials
+      TZ: Europe/London
+    secrets: [bot_database_url, discord_bot_token, google_calendar_credentials, vrc_username, vrc_password]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    networks: [database, outbound]
+    healthcheck:
+      test: [CMD, node, -e, "const fs=require('fs');process.exit(Date.now()-fs.statSync('/tmp/oasis-bot-heartbeat').mtimeMs<90000?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    mem_limit: 768m
+    cpus: 1
+
+networks:
+  frontend: {}
+  database: { internal: true }
+  outbound: {}
+
+volumes:
+  db_data: {}
+
+secrets:
+  mysql_root_password: { file: ./secrets/mysql_root_password }
+  mysql_bot_password: { file: ./secrets/mysql_bot_password }
+  mysql_web_password: { file: ./secrets/mysql_web_password }
+  mysql_migrate_password: { file: ./secrets/mysql_migrate_password }
+  bot_database_url: { file: ./secrets/bot_database_url }
+  web_database_url: { file: ./secrets/web_database_url }
+  migrate_database_url: { file: ./secrets/migrate_database_url }
+  discord_bot_token: { file: ./secrets/discord_bot_token }
+  discord_client_secret: { file: ./secrets/discord_client_secret }
+  token_encryption_key: { file: ./secrets/token_encryption_key }
+  google_calendar_credentials: { file: ./secrets/google_calendar_credentials.json }
+  vrc_username: { file: ./secrets/vrc_username }
+  vrc_password: { file: ./secrets/vrc_password }
