@@ -289,6 +289,31 @@ export const showModal = async (
 		return null;
 	}
 };
+export function draftData(ev: import("@prisma/client").Event & { cohosts: { userId: string }[] }): EventData {
+	return {
+		id: ev.id,
+		hostId: ev.hostId,
+		cohosts: ev.cohosts.map((ch) => ch.userId).join(", ") ?? "",
+		title: ev.title,
+		description: ev.description ?? "",
+		activity: ev.activity ?? "",
+		type: ev.type,
+		subtype: ev.subtype,
+		scope: ev.scope ?? "",
+		platforms: ev.platforms ?? "",
+		requirements: ev.requirements ?? "",
+		capacityCap: ev.capacityCap ?? 0,
+		startTime: ev.startTime,
+		lengthMinutes: ev.lengthMinutes ?? 0,
+		imageUrl: ev.imageUrl ?? "",
+		vrcCalenderEventId: ev.vrcCalenderEventId ?? "",
+		vrcSendNotification: ev.vrcSendNotification ?? false,
+		vrcDescription: ev.vrcDescription ?? "",
+		vrcImageId: ev.vrcImageId ?? "",
+		vrcGroupId: ev.vrcGroupId ?? "",
+	};
+}
+
 export async function handleDraftButton(
 	ix: TrackedInteraction,
 	event: EventData,
@@ -296,6 +321,10 @@ export async function handleDraftButton(
 ) {
 	const interaction = ix.interaction as ButtonInteraction;
 	const member = interaction.member as GuildMember;
+	// Web edits may have changed the event since this button collector was attached.
+	const latest = await prisma.event.findUnique({ where: { id: event.id }, include: { cohosts: true } });
+	if (!latest || latest.draftThreadMessageId !== message.id) return;
+	event = draftData(latest);
 	const realHostId = await sanityCheckCoHostInput(event.hostId, interaction.guild!, interaction.client, "userId").catch(() => {
 		writeLog(`Warning: host ID ${event.hostId} may not be valid in this server.`);
 		return event.hostId;
@@ -1065,39 +1094,12 @@ export async function restoreEventDraftCollectors(guild: Guild, draft: any) {
 	}
 
 	// fetch latest event to hydrate UI (platforms may be a JSON string)
-	const ev = await prisma.event.findUnique({ where: { id: draft.id } });
+	const ev = await prisma.event.findUnique({ where: { id: draft.id }, include: { cohosts: true } });
 	if (!ev) {
 		if (reArchive) await thread.setArchived(true, "Restore draft collector (re-archive)");
 		return;
 	}
-	const cohosts = await prisma.cohostsOnEvent.findMany({ where: { eventId: draft.id } });
-	if (!cohosts) {
-		console.log("No Co hosts for this event");
-		return;
-	}
-
-	const eventData = {
-		id: ev.id,
-		hostId: ev.hostId,
-		cohosts: cohosts?.map((ch) => ch.userId).join(", ") ?? "",
-		title: ev.title,
-		description: ev.description ?? "",
-		activity: (ev as any).activity ?? null,
-		type: ev.type,
-		subtype: ev.subtype,
-		scope: ev.scope ?? "",
-		platforms: ev.platforms ?? "",
-		requirements: ev.requirements ?? "",
-		capacityCap: ev.capacityCap ?? 0,
-		startTime: ev.startTime,
-		lengthMinutes: ev.lengthMinutes ?? 0,
-		imageUrl: ev.imageUrl ?? "",
-		vrcCalenderEventId: ev.vrcCalenderEventId ?? "",
-		vrcSendNotification: ev.vrcSendNotification ?? false,
-		vrcDescription: ev.vrcDescription ?? "",
-		vrcImageId: ev.vrcImageId ?? "",
-		vrcGroupId: ev.vrcGroupId ?? "",
-	};
+	const eventData = draftData(ev);
 
 	// (Optional) ensure message still has components/embed; reapply if needed
 	// This guards against manual edits or stale state.

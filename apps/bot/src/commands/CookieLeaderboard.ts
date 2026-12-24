@@ -4,7 +4,7 @@ import {
 } from "discord.js";
 import { TrackedInteraction } from "../utils/interactionSystem";
 
-import { prisma } from "@oasis/database";
+import { cookieLeaderboard } from "../helpers/cookieLeaderboard";
 
 module.exports = {
 	data: new SlashCommandBuilder()
@@ -20,44 +20,20 @@ module.exports = {
 			return;
 		}
 
-		const guildId = ix.interaction.guild.id;
-
 		try {
 			await ix.deferReply({ ephemeral: true });
 
-			// Get top 10 users by cookies for this guild
-			const top = await prisma.cookiesUser.findMany({
-				where: { guildId },
-				orderBy: [
-					{ cookies: "desc" },
-					{ userId: "asc" }, // stable order for ties
-				],
-				take: 10,
-			});
-
-			if (top.length === 0 || top.every(u => (u.cookies ?? 0) === 0)) {
+			const top = await cookieLeaderboard(ix.interaction.guild);
+			if (!top.length) {
 				await ix.editReply("🍪 No cookies have been earned yet. Be the first!");
 				return;
-			}
-
-			// Try to fetch member display names; fall back to mentions if missing
-			const ids = top.map(u => u.userId);
-			let names = new Map<string, string>();
-
-			try {
-				const members = await ix.interaction.guild.members.fetch({ user: ids });
-				for (const [id, m] of members) {
-					names.set(id, m.displayName);
-				}
-			} catch {
-				// Ignore; we'll fall back to mentions
 			}
 
 			const medals = ["🥇", "🥈", "🥉"];
 			const lines = top.map((u, i) => {
 				const rank = i + 1;
 				const label =
-					names.get(u.userId) ??
+					u.name ??
 					`<@${u.userId}>`; // mention fallback if name not cached/fetchable
 				const prefix = medals[i] ?? `#${rank}`;
 				return `> ${prefix}  ${label} — **${u.cookies}**`;

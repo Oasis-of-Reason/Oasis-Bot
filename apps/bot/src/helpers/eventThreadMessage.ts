@@ -13,7 +13,7 @@ export async function ensureEventThreadMessage(client: Client, eventId: number) 
 	const event = await prisma.event.findUnique({
 		where: { id: eventId },
 		include: {
-			signups: { orderBy: { createdAt: "asc" } },
+			signups: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
 			cohosts: { orderBy: { createdAt: "asc" } },
 			_count: { select: { signups: true, interested: true } },
 		},

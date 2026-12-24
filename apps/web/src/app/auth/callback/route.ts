@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
       // Rotate an existing session instead of leaving it usable after re-login.
       const oldToken = request.cookies.get(names.session)?.value;
       if (oldToken) await prisma.webSession.deleteMany({ where: { id: hashToken(oldToken) } });
-      response = NextResponse.redirect(`${config.appUrl}/calendar`);
+      response = NextResponse.redirect(`${config.appUrl}/dashboard`);
       response.cookies.set(names.session, session.token, { httpOnly: true, secure: config.secure, sameSite: "lax", path: "/", maxAge: SESSION_SECONDS, expires: session.expiresAt });
     }
   } catch (error) {

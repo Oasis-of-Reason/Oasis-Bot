@@ -56,10 +56,11 @@ services:
     build: { context: ., dockerfile: deploy/Dockerfile, target: web }
     env_file: ${OASIS_SETTINGS_FILE:-.env.production}
     environment:
+      DRAFT_KEY_FILE: /run/secrets/draft_key
       DATABASE_URL_FILE: /run/secrets/web_database_url
       DISCORD_CLIENT_SECRET_FILE: /run/secrets/discord_client_secret
       TOKEN_ENCRYPTION_KEY_FILE: /run/secrets/token_encryption_key
-    secrets: [web_database_url, discord_client_secret, token_encryption_key]
+    secrets: [draft_key, web_database_url, discord_client_secret, token_encryption_key]
     depends_on: { migrate: { condition: service_completed_successfully } }
     networks: [frontend, database, outbound]
     ports: ["127.0.0.1:3000:3000"]
@@ -80,12 +81,13 @@ services:
     env_file: ${OASIS_SETTINGS_FILE:-.env.production}
     environment:
       DATABASE_URL_FILE: /run/secrets/bot_database_url
+      DRAFT_KEY_FILE: /run/secrets/draft_key
       DISCORD_TOKEN_FILE: /run/secrets/discord_bot_token
       VRC_USERNAME_FILE: /run/secrets/vrc_username
       VRC_PASSWORD_FILE: /run/secrets/vrc_password
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google_calendar_credentials
       TZ: Europe/London
-    secrets: [bot_database_url, discord_bot_token, google_calendar_credentials, vrc_username, vrc_password]
+    secrets: [draft_key, bot_database_url, discord_bot_token, google_calendar_credentials, vrc_username, vrc_password]
     depends_on: { migrate: { condition: service_completed_successfully } }
     networks: [database, outbound]
     healthcheck:
@@ -106,6 +108,7 @@ volumes:
   db_data: {}
 
 secrets:
+  draft_key: { file: ./secrets/draft_key }
   mysql_root_password: { file: ./secrets/mysql_root_password }
   mysql_bot_password: { file: ./secrets/mysql_bot_password }
   mysql_web_password: { file: ./secrets/mysql_web_password }

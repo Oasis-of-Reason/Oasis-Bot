@@ -41,7 +41,7 @@ jobs:
         run: |
           docker run -d --name oasis-web-check -p 127.0.0.1:33080:3000 oasis-web:test
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:33080/ > /tmp/oasis-home.html; then grep -q 'Good company' /tmp/oasis-home.html; exit 0; fi
+            if curl --fail --silent http://127.0.0.1:33080/ > /tmp/oasis-home.html; then grep -q 'Log in with Discord' /tmp/oasis-home.html; exit 0; fi
             sleep 1
           done
           docker logs oasis-web-check

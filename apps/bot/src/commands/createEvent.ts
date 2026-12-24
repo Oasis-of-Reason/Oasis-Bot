@@ -19,14 +19,10 @@ import {
 	userHasAllowedRole,
 	getStandardRolesHost
 } from "../helpers/securityHelpers";
-import {
-	buildDraftEmbed,
-	editButtons,
-	handleDraftButton
-} from "../helpers/eventDraft";
+import { createDraft } from "../helpers/createDraft";
+import type { DraftInput } from "@oasis/shared";
 import { validateNumber } from "../helpers/generalHelpers";
-import { updateThreadTitle } from "../helpers/refreshEventMessages"
-import { track, TrackedInteraction } from "../utils/interactionSystem";
+import { TrackedInteraction } from "../utils/interactionSystem";
 import { EVENT_SUBTYPE_META } from "../helpers/generalConstants";
 import { writeLog } from "../helpers/logger";
 
@@ -262,7 +258,7 @@ module.exports = {
 			time: 60_000,
 		});
 
-		let imageUrl: string = "https://cdn.discordapp.com/attachments/1414942384273227806/1442982567853949133/VRChat_2025-11-22_21-19-54.942_2160x3840.png?";
+		let imageUrl: string | undefined;
 		if (collected.size > 0) {
 			const collectedMsg = collected.first();
 			const attachment = collectedMsg!.attachments.first();
@@ -272,123 +268,13 @@ module.exports = {
 			await timingSubmit.deleteReply(imageMessage.id).catch(() => { });
 		} catch { }
 
-		// Step 5: create draft thread + message
-		const thread = await channel.threads.create({
-			name: `Draft: ${title}`,
-			autoArchiveDuration: 1440,
-		});
-
-		const eventData = {
-			id: 0,
-			title,
-			description,
-			activity,
-			type,
-			subtype,
-			scope,
-			platforms: JSON.stringify(Array.from(platformsSet)),
-			requirements,
-			capacityCap,
-			startTime,
-			lengthMinutes,
-			imageUrl,
-			hostId: ix.interaction.user.id,
-			cohosts: "",
-			vrcCalenderEventId: "",
-			vrcSendNotification: false,
-			vrcDescription: "",
-			vrcImageId: "",
-			vrcGroupId: "",
-		};
-
-		const createdEvent = await prisma.event.create({
-			data: {
-				guildId: ix.guildId!,
-				draftChannelId: ix.channelId,
-				draftThreadId: thread.id,
-				draftThreadMessageId: null,
-				hostId: ix.interaction.user.id,
-				title: eventData.title,
-				type: eventData.type as any,
-				subtype: eventData.subtype as any,
-				activity: eventData.activity ?? "",
-				platforms: eventData.platforms,
-				requirements: eventData.type === "VRCHAT" ? eventData.requirements ?? "" : "",
-				description: eventData.description ?? "",
-				scope: eventData.scope ?? "",
-				capacityBase: 0,
-				capacityCap: eventData.capacityCap,
-				startTime: eventData.startTime,
-				lengthMinutes: eventData.lengthMinutes ?? 0,
-				published: false,
-				imageUrl: eventData.imageUrl ?? "",
-				vrcCalenderEventId: "",
-				vrcSendNotification: false,
-				vrcDescription: "",
-				vrcImageId: "",
-				vrcGroupId: "",
-			},
-		});
-
-		eventData.id = createdEvent.id
-		// we have the correct id now so lets update the title
-		await updateThreadTitle(ix.interaction.client, thread.id, eventData.title, eventData.id)
-
-		const sent = await thread.send({
-			embeds: [buildDraftEmbed(eventData)],
-			components: editButtons(thread.id, false, false),
-		});
-
-		await prisma.event.update({
-			where: { id: createdEvent.id },
-			data: { draftThreadMessageId: sent.id },
-		});
-
-		await thread.members.add(ix.interaction.user.id);
-
-		// Clean up ephemeral replies (only final success remains)
-		try {
-			await timingSubmit.deleteReply();
-		} catch { }
-		try {
-			await (modalSubmit?.interaction as ModalSubmitInteraction).deleteReply();
-		} catch { }
-
-		/*await interaction.followUp({
-			content: `✅ Event draft created in thread <#${thread.id}>`,
-			flags: MessageFlags.Ephemeral,
-		});*/
-
-		// Step 7: attach button collector (scoped)
-		const hydrated = {
-			id: createdEvent.id,
-			hostId: createdEvent.hostId,
-			title: createdEvent.title,
-			description: createdEvent.description ?? "",
-			activity: (createdEvent as any).activity ?? null,
-			type: createdEvent.type,
-			subtype: createdEvent.subtype,
-			scope: createdEvent.scope ?? "",
-			platforms: createdEvent.platforms ?? "",
-			requirements: createdEvent.requirements ?? "",
-			capacityCap: createdEvent.capacityCap,
-			startTime: createdEvent.startTime,
-			lengthMinutes: createdEvent.lengthMinutes ?? 0,
-			imageUrl: createdEvent.imageUrl ?? "",
-			cohosts: "", // New events have no cohosts
-			vrcCalenderEventId: createdEvent.vrcCalenderEventId ?? "",
-			vrcSendNotification: createdEvent.vrcSendNotification ?? false,
-			vrcDescription: createdEvent.vrcDescription ?? "",
-			vrcImageId: createdEvent.vrcImageId ?? "",
-			vrcGroupId: createdEvent.vrcGroupId ?? ""
-		};
-
-		const btnCollector = sent.createMessageComponentCollector({
-			componentType: ComponentType.Button,
-			time: 0,
-		});
-
-		btnCollector.on("collect", async (i) => await handleDraftButton(track(i, "From Create Event", hydrated.id + " " + hydrated.title + " By: " + hydrated.hostId), hydrated, sent));
+		await createDraft(channel, ix.interaction.user.id, {
+			title, activity, description, capacityCap, startTime, lengthMinutes,
+			type: type as DraftInput["type"], subtype: subtype as DraftInput["subtype"],
+			platforms: Array.from(platformsSet), requirements, scope,
+		}, imageUrl);
+		await timingSubmit.deleteReply().catch(() => {});
+		await (modalSubmit?.interaction as ModalSubmitInteraction).deleteReply().catch(() => {});
 	},
 };
 

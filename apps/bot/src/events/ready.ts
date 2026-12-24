@@ -1,3 +1,4 @@
+import { startDraftServer } from "../draftServer";
 import { Client, Events } from 'discord.js';
 import { deployCommands } from '../utils/deploy-commands';
 import { config } from '../config';
@@ -26,6 +27,7 @@ module.exports = {
 		}
 
 		await registerAllEventDraftCollectors(client);
+		startDraftServer(client);
 		await registerPublishedEventThreadMessages(client);
 		startReminderWorker(client);
 		startHourlyWorker(client);

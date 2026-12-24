@@ -2,11 +2,7 @@ import {
 	Client,
 	EmbedBuilder
 } from 'discord.js';
-import {
-	PrismaClient,
-	NotificationType
-} from '@prisma/client';
-import { giveCookies } from '../helpers/cookieHelpers';
+import { awardEventCookies } from '../helpers/cookieHelpers';
 
 import { prisma } from "@oasis/database";
 
@@ -30,7 +26,7 @@ async function workerLoop(client: Client) {
     }
 }
 
-async function runOnce(client: Client) {
+export async function runOnce(client: Client) {
 	const now = new Date();
 	const windowMinutesAgo = new Date(now.getTime() - WINDOW_MINUTES * 60 * 1000);
 	const horizon = new Date(now.getTime() + LOOKAHEAD_HOURS * 60 * 60 * 1000);
@@ -42,12 +38,16 @@ async function runOnce(client: Client) {
 			startTime: { gt: windowMinutesAgo, lte: horizon },
 		},
 		include: {
-			signups: true, // must include userId
+			signups: true,
+			cohosts: { select: { userId: true } },
 		},
 		orderBy: { startTime: 'asc' },
 	});
-	// 2) Gather unique user IDs from signups
-	const userIds = Array.from(new Set(events.flatMap(e => e.signups.map(s => s.userId))));
+	// Use the same recipients for preference lookup and delivery, including hosts without a signup.
+	const recipients = events.map(event => new Set([
+		...event.signups.map(signup => signup.userId), event.hostId, ...event.cohosts.map(host => host.userId),
+	]));
+	const userIds = [...new Set(recipients.flatMap(ids => [...ids]))];
 
 	// 3) Load user prefs (defaults if missing)
 	const users = await prisma.user.findMany({ where: { id: { in: userIds } } });
@@ -76,24 +76,12 @@ async function runOnce(client: Client) {
 	// 5) Iterate events & signups
 	const nowMs = now.getTime();
 
-	for (const ev of events) {
+	for (const [index, ev] of events.entries()) {
 		const startMs = new Date(ev.startTime).getTime();
 		const deltaMinutes = (startMs - nowMs) / 60000.0;
 		const unix = Math.floor(startMs / 1000);
 
-
-		const event = await prisma.event.findUnique({
-			where: { id: ev.id },
-			include: { 
-				signups: { select: { userId: true } },
-				cohosts: { select: { userId: true } }
-			},
-		});
-		const signupUserIds = event?.signups.map(s => s.userId) ?? [];
-		const cohostUserIds = event?.cohosts.map(c => c.userId) ?? [];
-		const userIds = signupUserIds.concat([ev.hostId]).concat(cohostUserIds);
-
-		for (const uid of userIds) {
+		for (const uid of recipients[index]) {
 			const prefs = userPrefs.get(uid) ?? {
 				reminderMinutesBefore: 30,
 				reminderNotifications: true,
@@ -115,17 +103,18 @@ async function runOnce(client: Client) {
 				}
 			}
 
-			// --- B) Event is starting now ---
-			if (prefs.eventStartingNotifications) {
-				if (deltaMinutes >= (-WINDOW_MINUTES) && deltaMinutes <= 0) {
-					const key = `${uid}:${ev.id}:START`;
-					if (!sentKey.has(key)) {
-						const ok = await sendReminderDM(client, uid, ev, unix, 'START');
-						if (ok) {
-							sentKey.add(key);
-						}
+			if (deltaMinutes >= -WINDOW_MINUTES && deltaMinutes <= 0) {
+				const key = `${uid}:${ev.id}:START`;
+				if (sentKey.has(key)) continue;
+				try {
+					const amount = await awardEventCookies(ev, uid);
+					sentKey.add(key);
+					if (amount && prefs.eventStartingNotifications) {
+						await sendReminderDM(client, uid, ev, unix, "START", amount);
 						await sleep(PACE_MS);
 					}
+				} catch (error) {
+					console.error("Could not process event start", ev.id, error);
 				}
 			}
 		}
@@ -255,6 +244,7 @@ async function sendReminderDM(
 	ev: { id: number; hostId: string, signups: any[], title: string; startTime: Date; guildId: string; publishedThreadId: string | null; publishedChannelId: string | null; publishedChannelMessageId: string | null; },
 	unix: number,
 	type: 'REMINDER' | 'START',
+	cookieAmount?: number,
 ): Promise<boolean> {
 	try {
 		console.log(`Sending ${type} DM to user ${userId} for event ${ev.id} (${ev.title})`);
@@ -270,11 +260,6 @@ async function sendReminderDM(
 					: '';
 
 		const isHost = (userId === ev.hostId);
-		let cookieAmount = 1;
-		if (!isReminder) {
-			cookieAmount = isHost ? 2 + ev.signups.length : cookieAmount
-			await giveCookies(ev.guildId, userId, cookieAmount);
-		}
 
 		const embed = new EmbedBuilder()
 			.setTitle(isReminder ? '⏰ Event Reminder' : `🚀 Event Starting!`)
@@ -298,18 +283,15 @@ async function sendReminderDM(
 		console.log(`Sending DM to user ${userId} for event ${ev.id} (${ev.title})`);
 		await user.send({ embeds: [embed], allowedMentions: { parse: [] } });
 
-		// record success
-		await prisma.userEventReminder.create({
-			data: {
-				userId,
-				eventId: ev.id,
-				notificationType: type as NotificationType,
-			},
-		});
+		if (isReminder) {
+			await prisma.userEventReminder.create({
+				data: { userId, eventId: ev.id, notificationType: "REMINDER" },
+			});
+		}
 
 		return true;
 	} catch (err) {
-		// DM failed (blocked/closed DMs/no mutual); do not record success
+		// The event award is already committed independently of DM delivery.
 		console.warn(`Failed to send ${type} DM to user ${userId} for event ${ev.id} (${ev.title}) error: ${err}`);
 		return false;
 	}

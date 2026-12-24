@@ -3,7 +3,6 @@ import {
 	Guild,
 	ThreadAutoArchiveDuration,
 	MessageFlags,
-	MessageFlagsBitField,
 } from "discord.js";
 import {
 	getEventById,
@@ -24,11 +23,23 @@ import { createOrUpdateGoogleEvent, formatCalendarEvents } from "../commands/goo
 import { ensureEventThreadMessage } from "./eventThreadMessage";
 
 
+// Both Discord and the private web service use this bot process.
+const activeEvents = new Set<number>();
+export async function withEventLock<T>(id: number, work: () => Promise<T>) {
+  if (activeEvents.has(id)) throw new Error("An event update is already in progress.");
+  activeEvents.add(id);
+  try { return await work(); } finally { activeEvents.delete(id); }
+}
+
 export async function publishEvent(client: Client, guild: Guild, eventId: number) {
+  return withEventLock(eventId, () => publishLocked(client, guild, eventId));
+}
+
+export async function publishLocked(client: Client, guild: Guild, eventId: number, expected?: { hostId: string; updatedAt: Date }) {
 	const guildConfig = await prisma.guildConfig.findUnique({ where: { id: guild.id } });
 	const publishingEvent = await getEventById(eventId);
 
-	if (!publishingEvent) {
+	if (!publishingEvent || publishingEvent.guildId !== guild.id || (expected && (expected.hostId !== publishingEvent.hostId || +expected.updatedAt !== +publishingEvent.updatedAt))) {
 		console.error(`Could not find event to publish: ${eventId}`);
 		throw new Error(`Could not find event to publish: ${eventId}`);
 	}
@@ -56,14 +67,16 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 		let threadMsgId = publishingEvent.publishedThreadMessageId ?? null;
 
 		// Channel message
-		if (publishedChannel) {
-			const existing = await fetchMsgInChannel(publishedChannel, channelMsgId);
-			if (existing) {
-				await existing.edit({ embeds: [embed], components, flags: existing.flags.bitfield | MessageFlagsBitField.Flags.SuppressNotifications });
-			} else {
-				const sent = await publishedChannel.send({ embeds: [embed], components });
-				channelMsgId = sent.id;
-			}
+		if (!publishedChannel || publishedChannel.guildId !== guild.id) throw Error("Published channel unavailable");
+		const existing = channelMsgId ? await publishedChannel.messages.fetch(channelMsgId).catch(error => {
+			if (error?.code === 10008) return null;
+			throw error;
+		}) : null;
+		if (existing) {
+			await existing.edit({ embeds: [embed], components });
+		} else {
+			const sent = await publishedChannel.send({ embeds: [embed], components });
+			channelMsgId = sent.id;
 		}
 
 		// Persist any recreated pointers
@@ -90,42 +103,28 @@ export async function publishEvent(client: Client, guild: Guild, eventId: number
 
 	// First-time publish → send new messages
 	const channel = await fetchTextChannel(client, defaultPublishingChannelId);
-	if (!channel) throw new Error(`Publish channel not found: ${defaultPublishingChannelId}`);
+	if (!channel || channel.guildId !== guild.id) throw new Error(`Publish channel not found: ${defaultPublishingChannelId}`);
     const sentChannel = await channel.send({ content: "Pings: " + getPingString(publishingEvent.type, publishingEvent.subtype), embeds: [embed], flags: MessageFlags.SuppressNotifications, components, allowedMentions: { roles: allowedPingRolesEvents } });
-	
-	/* const threadStarter = await channel.send({
-		content: `**${publishingEvent.title}**`,
-		flags: MessageFlags.SuppressNotifications,
-	});
-	*/
-
-	// Send pings message
-	/* await sentChannel.reply({
-		content: "Pings: " + getPingString(publishingEvent.type, publishingEvent.subtype),
-		allowedMentions: { roles: allowedPingRolesEvents },
-	}); */
-
-	// Trigger publish on Google Calendar
-	// await createOrUpdateGoogleEvent(publishingEvent, false, "publish");
-
-	const thread = await channel.threads.create({
-		name: `${publishingEvent.subtype}: ${publishingEvent.title}`,
-		autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
-	});
-	await thread.send({ embeds: [embed], components, flags: MessageFlags.SuppressNotifications });
-
-	await prisma.event.update({
-		where: { id: eventId },
-		data: {
-			published: true,
-			publishedAt: new Date(),
-			publishedChannelId: channel.id,
-			publishedThreadId: thread.id,
-			publishedChannelMessageId: sentChannel.id,
-			publishedThreadMessageId: null,
-		},
-	});
-	await ensureEventThreadMessage(client, eventId);
+    let thread: import("discord.js").AnyThreadChannel | undefined;
+    try {
+      thread = await channel.threads.create({
+        name: (publishingEvent.subtype + ": " + publishingEvent.title).slice(0, 100),
+        autoArchiveDuration: ThreadAutoArchiveDuration.OneWeek,
+      });
+      const signup = await thread.send({ embeds: [embed], components, flags: MessageFlags.SuppressNotifications });
+      await prisma.event.update({
+        where: { id: eventId, guildId: guild.id, published: false, ...expected },
+        data: {
+          published: true, publishedAt: new Date(), publishedChannelId: channel.id,
+          publishedThreadId: thread.id, publishedChannelMessageId: sentChannel.id,
+          publishedThreadMessageId: signup.id,
+        },
+      });
+    } catch (error) {
+      await thread?.delete("Incomplete publication").catch(() => console.warn("Publication cleanup failed", eventId));
+      await sentChannel.delete().catch(() => console.warn("Announcement cleanup failed", eventId));
+      throw error;
+    }
 }
 
 export async function addHostToEventThread(guild: Guild, eventId: number) {
@@ -194,20 +193,14 @@ async function syncCohostsToDatabase(eventId: number, cohostsString: string) {
 		.map(id => id.trim())
 		.filter(id => id.length > 0);
 
-	// Delete all existing cohost records for this event
-	await prisma.cohostsOnEvent.deleteMany({
-		where: { eventId }
+	// Update the event version as well so an open web editor cannot replace newer Discord changes.
+	await prisma.event.update({
+		where: { id: eventId },
+		data: {
+			updatedAt: new Date(),
+			cohosts: { deleteMany: {}, create: cohostIds.map(userId => ({ userId })) },
+		},
 	});
-
-	// Create new cohost records if any
-	if (cohostIds.length > 0) {
-		await prisma.cohostsOnEvent.createMany({
-			data: cohostIds.map(userId => ({
-				eventId,
-				userId
-			}))
-		});
-	}
 }
 
 export { syncCohostsToDatabase };

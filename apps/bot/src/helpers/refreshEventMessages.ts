@@ -10,7 +10,7 @@ export async function refreshEventMessages(client: Client, eventId: number) {
 	const ev = await prisma.event.findUnique({
 		where: { id: eventId },
 		include: {
-			signups: true,         // EventSignUps[]
+			signups: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },         // EventSignUps[]
 			cohosts: true,         // CohostsOnEvent[]
 			_count: { select: { signups: true, interested: true, } },
 		},

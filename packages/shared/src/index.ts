@@ -30,6 +30,7 @@ export function eventLink(guildId: string, event: { publishedThreadId: string | 
 }
 
 export interface CalendarEvent {
+  participation?: "host" | "cohost" | "signup";
   id: number; title: string; type: string; subtype: string; activity: string | null;
   startTime: string; lengthMinutes: number | null; signupCount: number; capacity: number;
   publishedAt: string | null; url: string | null;
@@ -39,4 +40,31 @@ export function dayKey(date: Date | string, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(date));
   const get = (key: string) => parts.find(part => part.type === key)?.value;
   return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export * from "./draft";
+
+export function canHost(role: CommunityRole) {
+  return ROLE_NAMES.indexOf(role) >= ROLE_NAMES.indexOf("Event Host");
+}
+
+export function canDeleteEvent(role: CommunityRole) {
+  return role === "Moderator" || role === "Admin";
+}
+
+export interface EventDetails extends CalendarEvent {
+  host: string;
+  cohosts: string[];
+  attendees: string[];
+  waiting: string[];
+  position: number | null;
+  hosting: boolean;
+  description: string | null;
+  platforms: string[];
+  requirements: string | null;
+  scope: string | null;
+  community: string | null;
+  communityLink: string | null;
+  imageUrl: string | null;
+  warning?: string;
 }

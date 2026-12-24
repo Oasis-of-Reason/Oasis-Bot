@@ -14,16 +14,14 @@ import {
 	GuildMember,
 	Routes,
 } from 'discord.js';
-import { refreshEventMessages } from "../helpers/refreshEventMessages";
-import { refreshPublishedCalender } from "../helpers/refreshPublishedCalender";
-import { ensureUserReminderDefaults } from '../helpers/generalHelpers';
+import { changeAttendance } from "../helpers/attendance";
+import { EventError } from "../helpers/cohosts";
 import { buildCalenderContainer } from '../helpers/buildCalenderEmbed';
 import { writeLog } from '../helpers/logger';
 import { track, TrackedInteraction } from "../utils/interactionSystem";
 
 import { prisma } from "@oasis/database";
 
-type ActionKind = "attend" | "interest" | "cohost";
 
 module.exports = {
 	name: Events.InteractionCreate,
@@ -366,6 +364,10 @@ export async function handleCalenderButtons(ix: TrackedInteraction) {
 		}
 		await ix.reply(container, { tag: "calendar-my-events" });
 	} catch (err) {
+		if (err instanceof EventError) {
+			await ix.followUp({ content: err.message, flags: MessageFlags.Ephemeral });
+			return;
+		}
 		console.error("Button handler error:", err);
 		await ix.reply(
 			{ content: "❌ Something went wrong. Please try again.", flags: MessageFlags.Ephemeral },
@@ -388,54 +390,10 @@ export async function handleEventButtons(ix: TrackedInteraction) {
 	try {
 		await ix.deferUpdate({ tag: "ev-deferUpdate" });
 
-		switch (action as ActionKind) {
-			case "attend": {
-				const guildId = interaction.guildId;
-				if (!guildId) {
-					await ix.followUp({ content: "Event sign-ups are only available in a server.", flags: MessageFlags.Ephemeral });
-					return;
-				}
-
-				const event = await prisma.event.findUnique({ where: { id: eventId } });
-				if (!event || event.guildId !== guildId || !event.publishedThreadId) {
-					console.warn("Event or publishedThreadId not found");
-					await ix.followUp({ content: "This event is no longer available.", flags: MessageFlags.Ephemeral });
-					return;
-				}
-
-				const thread = await interaction.client.channels.fetch(event.publishedThreadId);
-				if (!thread || (thread.type !== ChannelType.PublicThread && thread.type !== ChannelType.PrivateThread)) {
-					console.warn("Channel is not a thread");
-					return;
-				}
-
-				if (op === "on") {
-					// First check they are not the host or a Co host
-					const cohosts = await prisma.cohostsOnEvent.findMany({ where: { eventId } });
-					if (cohosts.some(c => c.userId === userId)) {
-						await ix.followUp({ content: "You're a co-host for this event already, no need to sign up.", flags: MessageFlags.Ephemeral });
-						return;
-					}
-					if (event.hostId === userId) {
-						await ix.followUp({ content: "You're the host for this event, no need to sign up.", flags: MessageFlags.Ephemeral });
-						return;
-					}
-					const existing = await prisma.eventSignUps.findFirst({ where: { eventId: event.id, userId } });
-					if (!existing) await prisma.eventSignUps.create({ data: { eventId: event.id, userId } });
-
-					await ensureUserReminderDefaults(userId);
-					await refreshPublishedCalender(interaction.client, guildId, false);
-					await (thread as any).members.add(userId);
-				} else {
-					await prisma.eventSignUps.deleteMany({ where: { eventId: event.id, userId } });
-
-					await refreshPublishedCalender(interaction.client, guildId, false);
-					await (thread as any).members.remove(userId);
-				}
-			}
-		}
-
-		await refreshEventMessages(interaction.client, eventId);
+		if (action !== "attend" || !interaction.guild) return;
+		const member = await interaction.guild.members.fetch(userId);
+		const warning = await changeAttendance(member, eventId, op === "on");
+		if (warning) await ix.followUp({ content: warning, flags: MessageFlags.Ephemeral });
 	} catch (err) {
 		console.error("Button handler error:", err);
 

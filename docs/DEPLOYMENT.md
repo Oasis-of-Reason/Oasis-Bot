@@ -82,7 +82,7 @@ Before touching production:
 
 Fresh replay and data/session/permission tests were performed against a disposable MySQL 8.4 instance. This does not substitute for checking a real production backup.
 
-The MySQL init script creates distinct bot, website and migration accounts. It runs only on an empty volume. The migration account receives schema privileges with grant option so the migration job can assign table-level application grants after tables exist. The website gets SELECT on Event, EventSignUps and CookiesUser and CRUD on WebSession. The bot gets DML permissions on its own tables and cannot access WebSession; it has no schema-changing privileges. If restoring user accounts separately, reconcile credentials/grants explicitly. These grants assume new service accounts: remove any pre-existing broad grants deliberately before reusing old accounts.
+The MySQL init script creates distinct bot, website and migration accounts. It runs only on an empty volume. The migration account receives schema privileges with grant option so the migration job can assign table-level application grants after tables exist. The website gets SELECT on Event, EventSignUps and CookiesUser and CRUD on WebSession. For member settings it can read and insert the Discord ID and three notification columns on User, and update only those three preferences. It cannot delete users or access personal reminder messages. Existing deployments need the column grant from scripts/migrate.mjs before enabling Settings. The bot gets DML permissions on its own tables and cannot access WebSession; it has no schema-changing privileges. If restoring user accounts separately, reconcile credentials/grants explicitly. These grants assume new service accounts: remove any pre-existing broad grants deliberately before reusing old accounts.
 
 ## Release procedure
 
@@ -170,3 +170,9 @@ npm run test:database
 ```
 
 The setup script refuses normal port 3306 and a nonempty database. The sample password is only for an isolated test instance, never production. `npm test` alone runs unit tests and skips the opt-in database integration cases. No test loads the root `.env` as an implicit database target.
+
+## Event Hosting
+
+The website calls the bot over the private Compose network at http://bot:3210/drafts. Do not publish this port. Both containers mount the same random 32-byte hex key from `secrets/draft_key`. New installs generate it with setup-secrets. For existing installs create only this missing file with `node -e "require('fs').writeFileSync('secrets/draft_key',require('crypto').randomBytes(32).toString('hex'),{flag:'wx',mode:384})"` before recreating both services. Keep the key private. The bot needs the same guild and host, guide, moderator and admin role IDs as the website and the configured Discord drafting channel. The website never receives the Discord bot token. No schema migration is needed for this feature.
+
+My Events uses the same private draft service for editing and publishing. Keep one active bot process per guild so Discord and website requests share the same in-process event lock. The configured bot needs access to the draft threads, publishing channels and calendar messages. The website reads only the current host’s events and delegates mutations to the bot. Publishing posts to Discord. Separate VRChat publishing remains in Discord.

@@ -18,6 +18,7 @@ for (const role of ['bot', 'web', 'migrate']) {
   await write(`mysql_${role}_password`, password);
   await write(`${role}_database_url`, `mysql://oasis_${role}:${password}@db:3306/oasisbot?connection_limit=5&connect_timeout=10`);
 }
+await write('draft_key', randomBytes(32).toString('hex'));
 await write('token_encryption_key', randomBytes(32).toString('hex'));
 await write('discord_bot_token', '');
 await write('discord_client_secret', '');

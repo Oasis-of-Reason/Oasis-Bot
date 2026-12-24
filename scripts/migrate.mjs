@@ -22,6 +22,8 @@ try {
   for (const table of ['Event', 'EventSignUps', 'CookiesUser']) {
     await db.$executeRawUnsafe(`GRANT SELECT ON oasisbot.\`${table}\` TO 'oasis_web'@'%'`);
   }
+  await db.$executeRawUnsafe("GRANT SELECT (eventId, userId) ON oasisbot.CohostsOnEvent TO 'oasis_web'@'%'");
+  await db.$executeRawUnsafe("GRANT SELECT (id, reminderMinutesBefore, reminderNotifications, eventStartingNotifications), INSERT (id, reminderMinutesBefore, reminderNotifications, eventStartingNotifications), UPDATE (reminderMinutesBefore, reminderNotifications, eventStartingNotifications) ON oasisbot.`User` TO 'oasis_web'@'%'");
   await db.$executeRawUnsafe("GRANT SELECT, INSERT, UPDATE, DELETE ON oasisbot.`WebSession` TO 'oasis_web'@'%'");
 } finally { await db.$disconnect(); }
 console.log('Migrations and website table grants completed.');
