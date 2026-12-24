@@ -19,9 +19,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed with exit code $LASTEXITCODE. Deployment stopped." }
     }
     Invoke-OasisCompose @('config', '--quiet')
-    $taskBuildServices = @('build', 'web', 'migrate')
-    if ($IncludeBot) { $taskBuildServices += 'bot' }
-    Invoke-OasisCompose $taskBuildServices
+    $taskImageCommand = if ($LocalTest) { 'build' } else { 'pull' }
+    $taskImageServices = @($taskImageCommand, 'web', 'migrate')
+    if ($IncludeBot) { $taskImageServices += 'bot' }
+    Invoke-OasisCompose $taskImageServices
     Invoke-OasisCompose @('up', '-d', '--wait', 'db')
     Invoke-OasisCompose @('up', '--no-deps', '--force-recreate', '--exit-code-from', 'migrate', 'migrate')
     $taskRunServices = @('up', '-d', 'web')

@@ -1,6 +1,14 @@
 services:
   web:
+    build: !reset null
+    image: ghcr.io/oasis-of-reason/oasis-web:${RELEASE_TAG:?Set RELEASE_TAG to the published GitHub release tag}
     ports: !reset []
+  bot:
+    build: !reset null
+    image: ghcr.io/oasis-of-reason/oasis-bot:${RELEASE_TAG:?Set RELEASE_TAG to the published GitHub release tag}
+  migrate:
+    build: !reset null
+    image: ghcr.io/oasis-of-reason/oasis-migrate:${RELEASE_TAG:?Set RELEASE_TAG to the published GitHub release tag}
   proxy:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped

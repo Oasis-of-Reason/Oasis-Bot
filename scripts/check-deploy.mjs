@@ -7,7 +7,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const binary = process.env.COMPOSE_BINARY || 'docker';
 const baseArgs = process.env.COMPOSE_BINARY ? [] : ['compose'];
 const result = spawnSync(binary, [...baseArgs, '--env-file', '.env.production.example', '--profile', 'bot', '-f', 'compose.yaml', '-f', 'compose.production.yaml', 'config', '--format', 'json'], {
-  cwd: root, encoding: 'utf8', env: { ...process.env, OASIS_SETTINGS_FILE: '.env.production.example' },
+  cwd: root, encoding: 'utf8', env: { ...process.env, OASIS_SETTINGS_FILE: '.env.production.example', RELEASE_TAG: 'v1.2.3' },
 });
 if (result.error) throw result.error;
 if (result.status !== 0) { console.error(result.stderr); process.exit(result.status ?? 1); }
@@ -16,6 +16,8 @@ assert.deepEqual(Object.keys(config.services).sort(), ['bot', 'db', 'migrate', '
 for (const name of ['bot', 'db', 'migrate', 'web']) assert.equal(config.services[name].ports?.length ?? 0, 0, `${name} must not publish ports in production`);
 for (const name of ['bot', 'migrate', 'web']) {
   const service = config.services[name];
+  assert.equal(service.build, undefined);
+  assert.equal(service.image, `ghcr.io/oasis-of-reason/oasis-${name}:v1.2.3`);
   assert.equal(service.read_only, true);
   assert.ok(service.cap_drop.includes('ALL'));
   assert.ok(service.security_opt.includes('no-new-privileges:true'));
@@ -40,6 +42,7 @@ if (localResult.error) throw localResult.error;
 if (localResult.status !== 0) { console.error(localResult.stderr); process.exit(localResult.status ?? 1); }
 const local = JSON.parse(localResult.stdout);
 assert.equal(local.name, 'oasis-test');
+for (const name of ['web', 'migrate']) assert.equal(local.services[name].build.target, name);
 assert.equal(local.services.web.environment.APP_URL, 'http://localhost:3100');
 assert.equal(local.services.web.environment.OASIS_LOCAL_TEST, '1');
 assert.equal(local.services.web.ports.length, 1);

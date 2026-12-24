@@ -46,7 +46,7 @@ The current local bot has now been started and its 36 commands registered in the
 3. Fill the empty Discord bot token, Discord OAuth client secret, VRChat username/password, and Google service-account JSON files locally. The website never receives the bot, VRChat or Google credentials. Google credentials are required only if using that integration.
 4. Fill application/guild/role IDs and channel/calendar IDs in `.env.production`. Do not set `isDev` for the production bot. Each of the five community role IDs must be distinct.
 5. Set `SITE_ADDRESS=community.<your-domain>`, `APP_URL=https://community.<your-domain>` and an ACME contact email. These must use the actual domain before production sign-in can work. Register exactly `${APP_URL}/auth/callback` in the Discord developer application. OAuth requests `identify guilds.members.read`.
-6. Set an immutable release tag in `RELEASE_TAG`, for example `2026-12-12-1`, and use a new tag for the next release.
+6. Set `RELEASE_TAG` in `.env.production` to the exact published tag, including any leading `v`. Use a new tag for each release.
 
 `node scripts/prepare-deployment.mjs --discover-discord` can prepare missing files, copy existing bot settings from the ignored root `.env`, and identify an unambiguous Oasis guild through read-only Discord requests. It preserves populated settings and does not change remote Discord configuration. Keep Windows ACLs restricted on `secrets/` before copying real credentials. The existing root `.env` is never modified.
 
@@ -84,6 +84,17 @@ Fresh replay and data/session/permission tests were performed against a disposab
 
 The MySQL init script creates distinct bot, website and migration accounts. It runs only on an empty volume. The migration account receives schema privileges with grant option so the migration job can assign table-level application grants after tables exist. The website gets SELECT on Event, EventSignUps and CookiesUser and CRUD on WebSession. For member settings it can read and insert the Discord ID and three notification columns on User, and update only those three preferences. It cannot delete users or access personal reminder messages. Existing deployments need the column grant from scripts/migrate.mjs before enabling Settings. The bot gets DML permissions on its own tables and cannot access WebSession; it has no schema-changing privileges. If restoring user accounts separately, reconcile credentials/grants explicitly. These grants assume new service accounts: remove any pre-existing broad grants deliberately before reusing old accounts.
 
+## Publish images from GitHub
+
+1. Choose a reviewed commit containing `.github/workflows/release.yml`. Check the Verify Oasis results before releasing. Image publishing runs independently of database verification.
+2. In GitHub, open Releases, draft a new release, choose the target commit and create a Docker-compatible tag such as `v1.0.0`. Publish the release. Published prereleases also trigger the workflow. Saving a draft or pushing a Git tag alone does not.
+3. Check **Actions → Publish release images**. The workflow uses the built-in GitHub token with package write access. The organization must allow package creation and the repository must have write access to any existing packages. Verify all three packages are private and linked to the repository.
+4. Confirm the successful run lists all three images under `ghcr.io/oasis-of-reason/` with the same release tag. A failed push can leave a partial set. Resolve the issue and rerun for the same commit before deploying.
+
+Publishing does not restart the server. On the deployment host, run `docker login ghcr.io -u YOUR_GITHUB_USERNAME` as the deployment user. At the password prompt enter a dedicated classic personal access token with `read:packages` and access to the private packages. Authorize organization SSO if required. Keep credentials out of Git and use a Docker credential helper.
+
+**Database readiness** — The current branch lacks the Prisma migration SQL files. Restore and verify the migration history against an isolated backup before deploying the migration image. A successful image build alone does not check the database schema.
+
 ## Release procedure
 
 Keep the old bot stopped during final cutover; reminders and hourly rewards are not safe to run in two bot replicas. A separate test application/guild should be used during staging.
@@ -97,9 +108,9 @@ For a fresh installation or an already-prepared/restored target, run from the re
 $env:ALLOW_DATABASE_MIGRATIONS = '1'
 try {
   docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot config --quiet
-  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot build web bot migrate
-  docker compose --env-file .env.production -f compose.yaml up -d --wait db
-  docker compose --env-file .env.production -f compose.yaml up --no-deps --force-recreate --exit-code-from migrate migrate
+  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot pull web bot migrate
+  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml up -d --wait db
+  docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml up --no-deps --force-recreate --exit-code-from migrate migrate
   # Continue only if every preceding command succeeded.
   docker compose --env-file .env.production -f compose.yaml -f compose.production.yaml --profile bot up -d web bot proxy
 } finally {
