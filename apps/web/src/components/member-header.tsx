@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Cookie, Settings, BookOpen, ChevronDown, CalendarPlus, List, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Tickets, Cookie, Settings, BookOpen, ChevronDown, CalendarPlus, List, LogOut } from "lucide-react";
 import { Brand } from "./brand";
 import { canHost, type CommunityRole } from "@oasis/shared";
 
@@ -23,12 +23,13 @@ export function MemberHeader({ name, role, avatar }: { name: string; role: Commu
     <nav aria-label="Main navigation">
       <Link href="/dashboard" className={pathname === "/dashboard" ? "nav-link active" : "nav-link"} aria-current={pathname === "/dashboard" ? "page" : undefined}><LayoutDashboard size={18}/> Dashboard</Link>
       <Link href="/calendar" className={pathname === "/calendar" ? "nav-link active" : "nav-link"} aria-current={pathname === "/calendar" ? "page" : undefined}><CalendarDays size={18}/> Calendar</Link>
+      <Link href="/events/browse" className={pathname === "/events/browse" ? "nav-link active" : "nav-link"} aria-current={pathname === "/events/browse" ? "page" : undefined}><Tickets size={18}/> Events</Link>
       <Link href="/cookies" className={pathname === "/cookies" ? "nav-link active" : "nav-link"} aria-current={pathname === "/cookies" ? "page" : undefined}><Cookie size={18}/> My cookies</Link>
       {canHost(role) && (
         <div className="hosting-menu" ref={menu}
           onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
           onKeyDown={e => { if (e.key === "Escape") { setOpen(false); toggle.current?.focus(); } }}>
-          <button ref={toggle} className={pathname === "/events" || pathname.startsWith("/events/") || open ? "nav-link active" : "nav-link"}
+          <button ref={toggle} className={pathname === "/events" || (pathname.startsWith("/events/") && pathname !== "/events/browse") || open ? "nav-link active" : "nav-link"}
             aria-expanded={open} aria-controls="hosting-links" onClick={() => setOpen(!open)}>
             <BookOpen size={18}/> Event Hosting <ChevronDown className="menu-arrow" size={15}/>
           </button>

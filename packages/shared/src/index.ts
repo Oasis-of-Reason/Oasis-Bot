@@ -29,7 +29,20 @@ export function eventLink(guildId: string, event: { publishedThreadId: string | 
   return null;
 }
 
+export const vrPlatforms = ["PCVR", "Android"] as const;
+
+export function parsePlatforms(value: string | null) {
+  if (!value) return [];
+  let raw: unknown = value;
+  try { raw = JSON.parse(value); } catch { /* Older events used plain text. */ }
+  const items = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,;/|]+/) : [];
+  const names = new Set(items.filter(item => typeof item === "string").map(item => item.trim().toLowerCase()));
+  return vrPlatforms.filter(name => names.has(name.toLowerCase()));
+}
+
 export interface CalendarEvent {
+  platforms?: string[];
+  requirements?: string | null;
   participation?: "host" | "cohost" | "signup";
   id: number; title: string; type: string; subtype: string; activity: string | null;
   startTime: string; lengthMinutes: number | null; signupCount: number; capacity: number;
@@ -67,4 +80,19 @@ export interface EventDetails extends CalendarEvent {
   communityLink: string | null;
   imageUrl: string | null;
   warning?: string;
+}
+
+export const eventFilters = ["All events", "Discord", "VRChat", "Cinema"] as const;
+export type EventFilter = typeof eventFilters[number];
+export const eventsPerPage = 20;
+export interface BrowseEvent extends CalendarEvent {
+  description: string | null;
+  imageUrl: string | null;
+  accessible: boolean;
+}
+export interface EventPage {
+  events: BrowseEvent[];
+  total: number;
+  page: number;
+  updatedAt: string;
 }

@@ -1,3 +1,4 @@
+import { browseEvents } from "./helpers/browseEvents";
 import { cookieLeaderboard } from "./helpers/cookieLeaderboard";
 import { changeAttendance, eventDetails } from "./helpers/attendance";
 import { createServer } from "node:http";
@@ -39,9 +40,10 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     const attendance = /^\/attendance\/([1-9]\d{0,9})\/(details|join|withdraw)$/.exec(req.url ?? "");
     const lookup = req.url === "/drafts/cohosts";
     const leaderboard = req.url === "/cookies/leaderboard";
-    const readOnly = leaderboard || lookup || attendance?.[2] === "details";
+    const browse = /^\/browse\/([1-9]\d{0,8})\/(all|discord|vrchat|cinema)(\/upcoming)?$/.exec(req.url ?? "");
+    const readOnly = !!browse || leaderboard || lookup || attendance?.[2] === "details";
     const target = /^\/drafts\/([1-9]\d{0,9})\/(edit|publish|duplicate|delete)$/.exec(req.url ?? "");
-    if (req.method !== "POST" || (req.url !== "/drafts" && !target && !lookup && !attendance && !leaderboard) || req.headers.authorization !== "Bearer " + secret ||
+    if (req.method !== "POST" || (req.url !== "/drafts" && !target && !lookup && !attendance && !browse && !leaderboard) || req.headers.authorization !== "Bearer " + secret ||
         !/^\d{17,20}$/.test(hostId) || !/^[a-f0-9-]{36}$/.test(requestId) || !guildId) return reply(403, {});
     const key = hostId + ":" + req.url + ":" + requestId;
     if (!readOnly && busy.has(hostId)) return reply(409, { error: "Another event change is in progress." });
@@ -49,6 +51,10 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     try {
       const guild = await client.guilds.fetch(guildId);
       const member = await guild.members.fetch({ user: hostId, force: true }).catch(() => null);
+      if (browse) {
+        if (!member) return reply(403, { error: "Discord server membership required." });
+        return reply(200, await browseEvents(member, Number(browse[1]), browse[2], !!browse[3]));
+      }
       if (leaderboard) {
         if (!member) return reply(403, { error: "Discord server membership required." });
         const top = await cookieLeaderboard(guild);

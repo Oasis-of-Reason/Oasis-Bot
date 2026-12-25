@@ -14,7 +14,6 @@ LocalNotes.md
 !**/.env.example
 !**/.env.production.example
 !**/.env.test.example
-!**/.env.public-test.example
 **/.next/
 **/dist/
 **/*.tsbuildinfo

@@ -1,18 +1,16 @@
 "use client";
+import { PlatformRestriction } from "./platform-icons";
+import { AvatarRank } from "./avatar-rank";
 import { LastUpdated } from "./last-updated";
 import { useEffect, useState } from "react";
-import { CalendarDays, Clock3, Users, RefreshCw, Gamepad2, Film, Palette, Heart, MessageCircle } from "lucide-react";
-import { dayKey, isActiveEvent, isEventOngoing, type CalendarEvent } from "@oasis/shared";
+import { CalendarDays, Clock3, Users, RefreshCw } from "lucide-react";
+import { eventFilters as filters, dayKey, isActiveEvent, isEventOngoing, type CalendarEvent } from "@oasis/shared";
 import { DiscordIcon, VRChatIcon } from "./brand";
 import { EventDialog } from "./event-details";
 import { useCommunityData } from "./use-community-data";
 
-const categories: Record<string, { label: string; icon: typeof Gamepad2; color: string }> = {
-  GAMING: { label: "Gaming", icon: Gamepad2, color: "violet" }, SOCIAL: { label: "Social", icon: MessageCircle, color: "mint" },
-  CINEMA: { label: "Cinema", icon: Film, color: "rose" }, ART: { label: "Art", icon: Palette, color: "amber" }, WELLNESS: { label: "Wellness", icon: Heart, color: "mint" },
-};
-const participationLabels = { host: "Host", cohost: "Co-host", signup: "Signed up" };
-const filters = ["All events", "Discord", "VRChat", "Cinema"];
+import { categories, participationLabels } from "./event-categories";
+
 
 function EventRow({ event, now, zone, open }: { open: (event: CalendarEvent) => void; event: CalendarEvent; now: Date; zone: string }) {
   const category = categories[event.subtype] || categories.SOCIAL; const Icon = category.icon;
@@ -24,7 +22,7 @@ function EventRow({ event, now, zone, open }: { open: (event: CalendarEvent) => 
     <span className={`event-icon ${category.color}`}><Icon size={22}/></span>
     <div className="event-detail"><div className="event-title-line"><h3><button className="open-event" aria-haspopup="dialog" onClick={() => open(event)}>{event.title}</button></h3>
       {event.participation && <span className={"participation-badge " + event.participation}>{participationLabels[event.participation]}</span>}
-      {isNew && <span className="new-badge">NEW</span>}</div><div className="event-meta"><span>{event.type === "VRCHAT" ? <VRChatIcon width={27}/> : <DiscordIcon size={14}/>} {event.type === "VRCHAT" ? "VRChat" : "Discord"}</span><span className="meta-separator">·</span><span>{category.label}</span>{event.activity && <><span className="meta-separator">·</span><span>{event.activity}</span></>}</div></div>
+      {isNew && <span className="new-badge">NEW</span>}</div><div className="event-meta"><span>{event.type === "VRCHAT" ? <VRChatIcon size={14}/> : <DiscordIcon size={14}/>} {event.type === "VRCHAT" ? "VRChat" : "Discord"}{event.type === "VRCHAT" && <><PlatformRestriction platforms={event.platforms}/><AvatarRank value={event.requirements}/></>}</span><span className="meta-separator">·</span><span>{category.label}</span>{event.activity && <><span className="meta-separator">·</span><span>{event.activity}</span></>}</div></div>
     <span className="capacity" title="Signed up / capacity"><Users size={15}/>{event.signupCount}{event.capacity > 0 ? <span className="capacity-total"> / {event.capacity}</span> : " attending"}</span>
   </article>;
 }

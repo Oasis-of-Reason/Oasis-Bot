@@ -1,5 +1,5 @@
 import { PrismaClient, Prisma } from "@prisma/client";
-import { eventLink, type CalendarEvent } from "@oasis/shared";
+import { eventLink, parsePlatforms, type CalendarEvent } from "@oasis/shared";
 
 const globalDb = globalThis as unknown as { oasisPrisma?: PrismaClient };
 export const prisma = globalDb.oasisPrisma ?? new PrismaClient({ log: ["error"] });
@@ -22,13 +22,13 @@ export async function getActiveEventIds(guildId: string, now = new Date(), publi
 export async function getCalendarEvents(guildId: string, now = new Date(), participantId?: string, mineOnly = participantId !== undefined): Promise<CalendarEvent[]> {
   // Compare each event's end time in MySQL so long ongoing events are included.
   const rows = await prisma.$queryRaw<Array<{
-    id: number; title: string; type: string; subtype: string; activity: string | null;
+    id: number; title: string; type: string; subtype: string; activity: string | null; requirements: string | null; platforms: string | null;
     startTime: Date; lengthMinutes: number | null; capacityCap: number;
     publishedAt: Date | null; publishedThreadId: string | null;
     publishedChannelId: string | null; publishedChannelMessageId: string | null;
     signupCount: bigint; participation?: CalendarEvent["participation"] | null;
   }>>(Prisma.sql`
-    SELECT e.id, e.title, e.type, e.subtype, e.activity, e.startTime,
+    SELECT e.id, e.title, e.type, e.subtype, e.activity, e.requirements, e.platforms, e.startTime,
       e.lengthMinutes, e.capacityCap, e.publishedAt, e.publishedThreadId,
       e.publishedChannelId, e.publishedChannelMessageId,
       ${participantId === undefined ? Prisma.empty : Prisma.sql`CASE
@@ -44,7 +44,7 @@ export async function getCalendarEvents(guildId: string, now = new Date(), parti
     LIMIT 500
   `);
   return rows.map(row => ({
-    id: row.id, title: row.title, type: row.type, subtype: row.subtype, activity: row.activity,
+    id: row.id, title: row.title, type: row.type, subtype: row.subtype, activity: row.activity, requirements: row.requirements, platforms: parsePlatforms(row.platforms),
     startTime: row.startTime.toISOString(), lengthMinutes: row.lengthMinutes,
     ...(row.participation && { participation: row.participation }),
     signupCount: Number(row.signupCount), capacity: row.capacityCap,

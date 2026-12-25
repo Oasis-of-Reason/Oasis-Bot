@@ -1,4 +1,6 @@
 "use client";
+import { PlatformIcons } from "./platform-icons";
+import { AvatarRank } from "./avatar-rank";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import type { CalendarEvent, EventDetails } from "@oasis/shared";
@@ -11,6 +13,13 @@ function calendarUrl(event: EventDetails) {
   return "https://calendar.google.com/calendar/render?" + new URLSearchParams({
     action: "TEMPLATE", text: event.title, dates, details: event.url ?? "",
   });
+}
+
+export async function updateAttendance(id: number, action: "join" | "withdraw"): Promise<EventDetails> {
+  const response = await fetch("/api/calendar/" + id + "?action=" + action, { method: "POST" });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Reopen the event to check your status.");
+  return result;
 }
 
 export function EventDialog({ event, zone, close, refresh }: {
@@ -39,10 +48,7 @@ export function EventDialog({ event, zone, close, refresh }: {
     setError("");
     setMessage("");
     try {
-      const response = await fetch(endpoint + "?action=" + action, { method: "POST" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Reopen the event to check your status.");
-      setData(result);
+      setData(await updateAttendance(event.id, action));
       if (action === "withdraw") setMessage("You’ve withdrawn from this event.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reopen the event to check your status.");
@@ -62,14 +68,14 @@ export function EventDialog({ event, zone, close, refresh }: {
   return <dialog ref={dialog} className="event-sheet" aria-labelledby="event-heading" onClose={close}>
     <header>
       <div>
-        <div className="event-kind">{current.type === "VRCHAT" ? <><VRChatIcon width={30}/>VRChat</> : <><DiscordIcon size={17}/>Discord</>} · {current.subtype.toLowerCase()}</div>
+        <div className="event-kind">{current.type === "VRCHAT" ? <><VRChatIcon size={17}/>VRChat</> : <><DiscordIcon size={17}/>Discord</>} · {current.subtype.toLowerCase()}</div>
         <h2 id="event-heading">{current.title}</h2>
       </div>
       <button type="button" className="icon-button" aria-label="Close event" onClick={() => dialog.current?.close()}><X size={20}/></button>
     </header>
     <div className="event-body">
       <time dateTime={current.startTime}>{new Date(current.startTime).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short", timeZone: zone })}</time>
-      <p className="event-zone">{zone.replaceAll("_", " ")}{current.lengthMinutes ? " · " + current.lengthMinutes + " minutes" : ""}</p>
+      {!!current.lengthMinutes && <p className="event-zone">{current.lengthMinutes} minutes</p>}
       {!data && !error && <p role="status">Loading event details…</p>}
       {data && <>
         {data.imageUrl?.startsWith("https://cdn.discordapp.com/") && <img className="event-poster" src={data.imageUrl} alt="Event poster" onError={e => { e.currentTarget.hidden = true; }}/>}
@@ -79,10 +85,10 @@ export function EventDialog({ event, zone, close, refresh }: {
           {!!data.cohosts.length && <div><dt>Co-hosts</dt><dd>{data.cohosts.join(", ")}</dd></div>}
           {data.activity && <div><dt>Activity</dt><dd>{data.activity}</dd></div>}
           {data.scope && <div><dt>Instance</dt><dd>{data.scope === "Group" ? "Group only" : data.scope}</dd></div>}
-          {!!data.platforms.length && <div><dt>Platforms</dt><dd>{data.platforms.join(", ")}</dd></div>}
-          {data.requirements && <div><dt>Requirements</dt><dd>{data.requirements}</dd></div>}
+          {data.type === "VRCHAT" && !!data.platforms.length && <div><dt>Platforms</dt><dd className="platform-list"><PlatformIcons platforms={data.platforms} labels/></dd></div>}
+          {data.requirements && <div><dt>Requirements</dt><dd className="rank-detail">{data.type === "VRCHAT" && <AvatarRank value={data.requirements} decorative/>}{data.requirements}</dd></div>}
           {(data.community || communityUrl) && <div><dt>Community</dt><dd>{communityUrl ? <a href={communityUrl} target="_blank" rel="noopener noreferrer">
-            {/^https:\/\/(www\.)?vrchat\.com\//i.test(communityUrl) && <VRChatIcon width={27}/>}
+            {/^https:\/\/(www\.)?vrchat\.com\//i.test(communityUrl) && <VRChatIcon size={16}/>}
             {/^https:\/\/(www\.)?discord\.(gg|com)\//i.test(communityUrl) && <DiscordIcon size={16}/>}
             {data.community || communityUrl}</a> : data.community}</dd></div>}
         </dl>

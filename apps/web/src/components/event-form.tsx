@@ -1,4 +1,5 @@
 "use client";
+import { AvatarRank } from "./avatar-rank";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, Clock3, ExternalLink, ImagePlus, SlidersHorizontal } from "lucide-react";
 import { avatarRanks, categories, dayKey, instances, parseDraft, posterLimit } from "@oasis/shared";
@@ -18,6 +19,7 @@ function display(date: Date) {
 export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof getEditableEvent>> }) {
   const [zone, setZone] = useState("");
   const [type, setType] = useState<string>(initial?.type ?? "");
+  const [rank, setRank] = useState(initial?.requirements || "verypoor");
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
   const [choice, setChoice] = useState("");
@@ -51,7 +53,6 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
     const form = new FormData(event.currentTarget);
     form.set("startTime", unchangedTime ? initial.startTime : start.toISOString());
     if (initial) form.set("version", initial.updatedAt);
-    if (type === "VRCHAT" && !form.has("platforms")) return setError("Choose at least one VRChat platform.");
     const file = form.get("poster");
     if (file instanceof File && file.size > posterLimit) return setError("Choose a poster of 8 MB or less.");
     try { parseDraft(form, initial?.startTime); } catch (e) { return setError(e instanceof Error ? e.message : "Check your event details."); }
@@ -70,9 +71,11 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
   if (created) return <section className="draft-result" role="status">
     <h1>{initial ? (initial.published ? "Event updated" : "Draft saved") : "Draft #" + created.id + " created"}</h1>
     <p>{initial?.published ? "Your changes are live on the calendar and in Discord." : "You can review and publish your draft in My Events."}</p>
-    <a className="button button-primary" href={back}>My Events</a>
-    <a className="button button-ghost" href={created.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={18}/> Open in Discord <ExternalLink size={16}/></a>
-    <a className="button button-ghost" href="/events/new">Create another event</a>
+    <div className="draft-result-actions">
+      <a className="button button-primary" href={back}>My Events</a>
+      <a className="button button-ghost" href={created.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={18}/> Open in Discord <ExternalLink size={16}/></a>
+      <a className="button button-ghost" href="/events/new">Create another event</a>
+    </div>
   </section>;
 
   return <>
@@ -87,16 +90,24 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
           <label>Event type<select name="type" value={type} required onChange={e => setType(e.target.value)}><Options items={{ DISCORD: "Discord", VRCHAT: "VRChat" }}/></select></label>
           <label>Event subtype<select name="subtype" defaultValue={initial?.subtype ?? ""} required><Options items={categories}/></select></label>
           {type === "VRCHAT" && <>
-            <div className="wide platform-options" role="group" aria-label="VRChat platforms">Platforms
-              {["PCVR", "Android"].map(p => <label key={p}><input type="checkbox" name="platforms" value={p} defaultChecked={initial?.platforms.includes(p)}/>{p}</label>)}
+            <div className="wide platform-options">
+              <input type="hidden" name="platforms" value="PCVR"/>
+              <label>
+                <input type="checkbox" name="platforms" value="Android" defaultChecked={initial?.type !== "VRCHAT" || initial.platforms.includes("Android")}/>
+                <img src="/images/platform-android.png" width={18} height={18} alt=""/>Android Compatible
+              </label>
             </div>
-            <label>Avatar performance<select name="requirements" defaultValue={initial?.requirements ?? ""} required><Options items={avatarRanks}/></select></label>
-            <label>Instance type<select name="scope" defaultValue={initial?.scope ?? ""} required><Options items={instances}/></select></label>
+            <label>Avatar performance
+              <span className="rank-select">
+                <AvatarRank value={rank} decorative/>
+                <select name="requirements" value={rank} onChange={e => setRank(e.target.value)} required><Options items={avatarRanks}/></select>
+              </span>
+            </label>
+            <label>Instance type<select name="scope" defaultValue={initial?.scope || "Group"} required><Options items={instances}/></select></label>
           </>}
           <label className="wide">Description<textarea name="description" defaultValue={initial?.description ?? ""} rows={5} maxLength={4000} required/></label>
         </div>
       </fieldset>
-      <CohostPicker initial={initial} busy={busy}/>
       <fieldset disabled={busy}>
         <legend><CalendarDays size={19}/> Date and time</legend>
         <div className="event-fields timing-fields">
@@ -119,6 +130,7 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
         <legend><ImagePlus size={19}/> Poster <small>Optional</small></legend>
         <label>Upload an image<input name="poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>PNG, JPEG, WebP or GIF up to 8 MB. {initial ? "Leave blank to keep the current poster." : "Leave blank to use the bot’s default poster."}</small></label>
       </fieldset>
+      <CohostPicker initial={initial} busy={busy}/>
       {error && <p className="data-error" role="alert">{error}</p>}
       <div className="draft-actions"><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Saving…" : initial ? (initial.published ? "Update published event" : "Save draft") : "Create Discord draft"}</button>
         {!busy && <a className="button button-ghost" href={initial ? back : "/dashboard"}>Cancel</a>}</div>

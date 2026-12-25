@@ -14,30 +14,25 @@ function configure() {
 }
 configure();
 
-test("public test mode permits partial role mappings while requiring HTTPS and secure cookies", async () => {
+test("only loopback test mode allows partial roles and HTTP callbacks in production builds", async () => {
   const previous = { ...process.env };
   try {
     process.env.NODE_ENV = "production";
-    process.env.OASIS_PUBLIC_TEST = "1";
     delete process.env.OASIS_LOCAL_TEST;
-    for (const name of ["EVENT_HOST", "COMMUNITY_GUIDE", "MODERATOR", "ADMIN"]) process.env[`ROLE_${name}_ID`] = "";
     assert.equal(getConfig().secure, true);
     assert.equal(cookieNames().oauth, "__Host-oasis_oauth");
+    for (const name of ["EVENT_HOST", "COMMUNITY_GUIDE", "MODERATOR", "ADMIN"]) process.env[`ROLE_${name}_ID`] = "";
+    assert.throws(getConfig, /all five/);
+    process.env.OASIS_LOCAL_TEST = "1";
+    assert.throws(getConfig, /loopback/);
+    process.env.APP_URL = "http://localhost:3100";
+    assert.equal(getConfig().secure, false);
     const flow = await beginOAuth();
-    assert.equal(flow.url.searchParams.get("redirect_uri"), "https://community.example.com/auth/callback");
+    assert.equal(flow.url.searchParams.get("redirect_uri"), "http://localhost:3100/auth/callback");
     process.env.ROLE_MEMBER_ID = "";
     assert.throws(getConfig, /role IDs/);
-    process.env.ROLE_MEMBER_ID = previous.ROLE_MEMBER_ID;
-    process.env.APP_URL = "http://community.example.com";
-    assert.throws(getConfig, /public HTTPS/);
-    process.env.APP_URL = "https://localhost:3100";
-    assert.throws(getConfig, /public HTTPS/);
-    process.env.APP_URL = "https://community.example.com";
-    process.env.OASIS_LOCAL_TEST = "1";
-    assert.throws(getConfig, /either local or public/);
     delete process.env.OASIS_LOCAL_TEST;
-    delete process.env.OASIS_PUBLIC_TEST;
-    assert.throws(getConfig, /all five/);
+    assert.throws(getConfig, /HTTPS/);
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
     Object.assign(process.env, previous);

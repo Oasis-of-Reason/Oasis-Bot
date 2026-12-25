@@ -1,6 +1,7 @@
+import { eventPoster } from "./eventPoster";
 import { ChannelType, type GuildMember } from "discord.js";
 import { prisma } from "@oasis/database";
-import { eventLink, isActiveEvent, type EventDetails } from "@oasis/shared";
+import { eventLink, parsePlatforms, isActiveEvent, type EventDetails } from "@oasis/shared";
 import { EventError } from "./cohosts";
 import { emojiMapRequirements } from "./generalConstants";
 import { ensureUserReminderDefaults } from "./generalHelpers";
@@ -18,26 +19,25 @@ async function accessibleEvent(member: GuildMember, id: number) {
     },
   });
   if (!event?.publishedThreadId || !isActiveEvent(event)) throw unavailable();
+  const thread = await visibleThread(member, event);
+  return { event, thread };
+}
+
+export async function visibleThread(member: GuildMember, event: {
+  guildId: string; publishedThreadId: string | null; publishedChannelId: string | null;
+}) {
+  if (!event.publishedThreadId) throw unavailable();
   const thread = await member.guild.channels.fetch(event.publishedThreadId);
   if (!thread || (thread.type !== ChannelType.PublicThread && thread.type !== ChannelType.PrivateThread)
     || thread.guildId !== event.guildId || thread.parentId !== event.publishedChannelId
     || !thread.permissionsFor(member)?.has("ViewChannel")) throw unavailable();
   if (thread.type === ChannelType.PrivateThread && !thread.permissionsFor(member)?.has("ManageThreads")
     && !await thread.members.fetch(member.id).catch(() => null)) throw unavailable();
-  return { event, thread };
-}
-
-function platforms(value: string | null): string[] {
-  if (!value) return [];
-  try {
-    const list = JSON.parse(value);
-    if (Array.isArray(list)) return list.filter(item => typeof item === "string");
-  } catch { /* Older events may contain plain text. */ }
-  return [value];
+  return thread;
 }
 
 export async function eventDetails(member: GuildMember, id: number): Promise<EventDetails> {
-  const { event } = await accessibleEvent(member, id);
+  const { event, thread } = await accessibleEvent(member, id);
   const guild = member.guild;
   const name = async (userId: string) => {
     const user = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
@@ -51,9 +51,9 @@ export async function eventDetails(member: GuildMember, id: number): Promise<Eve
   const limit = capacity || names.length;
   return {
     id, title: event.title, type: event.type, subtype: event.subtype, activity: event.activity,
-    description: event.description, scope: event.scope, platforms: platforms(event.platforms),
+    description: event.description, scope: event.scope, platforms: parsePlatforms(event.platforms),
     requirements: emojiMapRequirements[event.requirements?.toLowerCase() ?? ""]?.label ?? event.requirements,
-    community: event.community, communityLink: event.communityLink, imageUrl: event.imageUrl,
+    community: event.community, communityLink: event.communityLink, imageUrl: await eventPoster(thread, event),
     startTime: event.startTime.toISOString(), lengthMinutes: event.lengthMinutes,
     publishedAt: event.publishedAt?.toISOString() ?? null, url: eventLink(guild.id, event),
     host, cohosts, capacity, signupCount: names.length,

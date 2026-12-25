@@ -12,6 +12,10 @@ Official references: [Windows prerequisites](https://docs.docker.com/desktop/set
 
 ### Local test server on this Windows PC
 
+For an existing local database, double-click **Oasis Local.cmd** in the repository root. Press Enter to start Docker Desktop, MySQL, the website and the bot, then open the site. Choose 2, 3 or 4 after code changes to rebuild the website, bot or both. Choose 6 for read-only prerequisite checks and recommended actions, or 7 to stop the stack. Choose 0 to exit. Closing the menu leaves the containers running. The launcher skips migrations and refuses to create a missing database volume.
+
+For direct use, run `./scripts/local.ps1 start` in PowerShell. Other actions are `web`, `bot`, `both`, `status`, `check` and `stop`. The checker runs even without Docker or local settings. It checks local files and formats without printing secrets or validating them against external services. Checks that require an unavailable Docker engine are skipped. Add `-NoBrowser` to skip opening the site.
+
 Docker Desktop is now installed and its Linux engine has been verified. The first run targets the user's test Discord server, not the Oasis production server. Use `compose.local.yaml` with project `oasis-test`, which keeps its database volume separate from production and exposes only `http://localhost:3100` on loopback.
 
 Copy `.env.test.example` to `.env.test` and fill the test application/guild IDs. Map existing roles only; the current test server has an existing `Admin` role and does not have the full community hierarchy. Local test mode permits missing role mappings, but users must still have a configured role. No roles are assigned or created automatically. `OASIS_LOCAL_TEST=1` is accepted only with a loopback APP_URL, enables local HTTP cookies, and cannot be used on a public domain. Production continues to require HTTPS and all five role mappings.
@@ -125,27 +129,6 @@ Create DNS records for the chosen hostname and route only required HTTP/HTTPS tr
 The base Compose file publishes the web port only to `127.0.0.1:3000` for local inspection. The production override removes it and exposes only the proxy's ports. A production build requires HTTPS for login; use `npm run dev` with its separate local config when testing OAuth over localhost HTTP.
 
 ## Verification and health
-
-### Sharing the Windows test deployment through ngrok
-
-Install ngrok and configure its agent token locally. Use the account's assigned HTTPS domain. Copy `.env.public-test.example` to ignored `.env.public-test` and set the domain plus a test guild role ID that grants basic website membership. A `Website Tester` role with no additional Discord permissions is suitable; assign it to testers in Discord. Existing configured Admin access still works. Testers must belong to the configured test guild and have a mapped role.
-
-Add `https://YOUR-NGROK-DOMAIN/auth/callback` under OAuth2 redirects for the test Discord application; retain the localhost redirect for later local testing. Public test mode permits partial role mappings but still requires HTTPS, secure cookies and real Discord authentication. It cannot be combined with local HTTP mode.
-
-From the repository root, update only the website in the existing test project (no new database or migration run):
-
-```powershell
-docker compose --project-name oasis-test --env-file .env.test --env-file .env.public-test -f compose.yaml -f compose.local.yaml -f compose.public-test.yaml build web
-# Continue only after a successful build.
-docker compose --project-name oasis-test --env-file .env.test --env-file .env.public-test -f compose.yaml -f compose.local.yaml -f compose.public-test.yaml up -d --no-deps --wait web
-./scripts/test-tunnel.ps1
-```
-
-The script starts ngrok hidden, forwards only to loopback port 3100, disables request inspection to avoid retaining OAuth callback codes/cookies, and records its PID and start time in ignored `.tools/`. It uses your existing local ngrok configuration; no ngrok token is stored in the repository. Share the HTTPS address after testing Discord sign-in. Free ngrok may show visitors a warning page. The PC must remain awake, with Docker and ngrok running.
-
-Stop public access with `./scripts/test-tunnel.ps1 -Stop`. To switch back to local HTTP login, stop the tunnel first, then run `docker compose --project-name oasis-test --env-file .env.test -f compose.yaml -f compose.local.yaml up -d --no-deps --wait web` and sign in afresh at `http://localhost:3100`. Run the public Compose command again before restarting public access. Do not run `scripts/deploy.ps1 -LocalTest` while sharing, because it restores localhost configuration.
-
-MySQL and the Docker API remain private. No router port forwarding is needed. This is the test database and test Discord application; production backup/cutover requirements still apply separately.
 
 ### Routine checks
 

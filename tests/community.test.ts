@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { highestRole, ROLE_NAMES, isActiveEvent, isEventOngoing, eventLink, dayKey, type RoleIds } from "../packages/shared/src";
+import { parsePlatforms, highestRole, ROLE_NAMES, isActiveEvent, isEventOngoing, eventLink, dayKey, type RoleIds } from "../packages/shared/src";
 
 const roles = Object.fromEntries(ROLE_NAMES.map((name, i) => [name, String(100 + i)])) as RoleIds;
 test("highest role follows the agreed hierarchy, with no member fallback", () => {
@@ -31,4 +31,14 @@ test("event links are restricted to Discord IDs and prefer published threads", (
   assert.equal(eventLink("123456789012345678", event), "https://discord.com/channels/123456789012345678/123456789012345679");
   assert.equal(eventLink("bad/../../guild", event), null);
   assert.equal(eventLink("123456789012345678", { ...event, publishedThreadId: "javascript:bad", publishedChannelId: null }), null);
+});
+
+test("VRChat platforms use a consistent order and accept older plain-text values", () => {
+  assert.deepEqual(parsePlatforms('["Android","PCVR","Android"]'), ["PCVR", "Android"]);
+  assert.deepEqual(parsePlatforms('["PCVR"]'), ["PCVR"]);
+  assert.deepEqual(parsePlatforms('["Android"]'), ["Android"]);
+  assert.deepEqual(parsePlatforms("pcvr, android"), ["PCVR", "Android"]);
+  assert.deepEqual(parsePlatforms("Android"), ["Android"]);
+  assert.deepEqual(parsePlatforms(null), []);
+  assert.deepEqual(parsePlatforms('["unknown", null]'), []);
 });

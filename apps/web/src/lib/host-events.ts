@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@oasis/database";
-import { canHost } from "@oasis/shared";
+import { canHost, parsePlatforms } from "@oasis/shared";
 import { requireSession } from "./session";
 import { getConfig } from "./config";
 
@@ -39,10 +39,5 @@ export async function getEditableEvent(id: number) {
       scope: true, requirements: true, updatedAt: true },
   });
   if (!row) notFound();
-  let platforms: string[] = [];
-  try {
-    const values = JSON.parse(row.platforms || "[]");
-    if (Array.isArray(values)) platforms = values;
-  } catch { /* A legacy draft may not have a valid platform list. */ }
-  return { ...row, platforms, startTime: row.startTime.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  return { ...row, platforms: parsePlatforms(row.platforms), startTime: row.startTime.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }

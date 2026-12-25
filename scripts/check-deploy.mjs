@@ -51,17 +51,3 @@ assert.equal(String(local.services.web.ports[0].published), '3100');
 assert.equal(local.services.db.ports?.length ?? 0, 0);
 assert.equal(local.services.proxy, undefined);
 console.log('Local test configuration passed: separate project, loopback-only web port, private database, no public proxy.');
-
-const publicResult = spawnSync(binary, [...baseArgs, '--project-name', 'oasis-test', '--env-file', '.env.test.example', '-f', 'compose.yaml', '-f', 'compose.local.yaml', '-f', 'compose.public-test.yaml', 'config', '--format', 'json'], {
-  cwd: root, encoding: 'utf8', env: { ...process.env, OASIS_TEST_SETTINGS_FILE: '.env.test.example', OASIS_PUBLIC_URL: 'https://test.example.com', OASIS_TEST_MEMBER_ROLE_ID: '100000000000000000' },
-});
-if (publicResult.error) throw publicResult.error;
-if (publicResult.status !== 0) { console.error(publicResult.stderr); process.exit(publicResult.status ?? 1); }
-const publicTest = JSON.parse(publicResult.stdout);
-assert.equal(publicTest.name, 'oasis-test');
-assert.equal(publicTest.services.web.environment.OASIS_LOCAL_TEST, '0');
-assert.equal(publicTest.services.web.environment.OASIS_PUBLIC_TEST, '1');
-assert.equal(publicTest.services.web.environment.APP_URL, 'https://test.example.com');
-assert.equal(publicTest.services.web.ports[0].host_ip, '127.0.0.1');
-assert.equal(publicTest.services.db.ports?.length ?? 0, 0);
-console.log('Public test configuration passed: HTTPS origin, explicit public test mode, loopback web port and private database.');
