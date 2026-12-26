@@ -20,6 +20,7 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
   const [zone, setZone] = useState("");
   const [type, setType] = useState<string>(initial?.type ?? "");
   const [rank, setRank] = useState(initial?.requirements || "verypoor");
+  const [description, setDescription] = useState(() => (initial?.description ?? "").replace(/\r\n?/g, "\n"));
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
   const [choice, setChoice] = useState("");
@@ -105,7 +106,13 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
             </label>
             <label>Instance type<select name="scope" defaultValue={initial?.scope || "Group"} required><Options items={instances}/></select></label>
           </>}
-          <label className="wide">Description<textarea name="description" defaultValue={initial?.description ?? ""} rows={5} maxLength={4000} required/></label>
+          <div className="wide description-field">
+            <label>Description
+              <textarea name="description" value={description} onChange={e => setDescription(e.target.value)}
+                rows={5} maxLength={4000} aria-describedby="description-count" required/>
+            </label>
+            <small id="description-count">{description.length} / 4000</small>
+          </div>
         </div>
       </fieldset>
       <fieldset disabled={busy}>

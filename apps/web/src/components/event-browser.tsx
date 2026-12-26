@@ -47,7 +47,7 @@ function EventCard({ event, zone, now, refresh }: {
     setError("");
     setNotice("");
     try {
-      const result = await updateAttendance(event.id, joined ? "withdraw" : "join");
+      const result = await updateAttendance(event, joined ? "withdraw" : "join");
       const waiting = result.capacity && result.position && result.position > result.capacity;
       setNotice([joined ? "You’ve withdrawn." : waiting ? "You’re on the waiting list." : "You’re signed up.", result.warning].filter(Boolean).join(" "));
     } catch (err) {
@@ -58,7 +58,7 @@ function EventCard({ event, zone, now, refresh }: {
     }
   }
 
-  return <article className="browse-card">
+  return <article className={active ? "browse-card" : "browse-card expired"}>
     {opened && <EventDialog event={event} zone={zone} close={() => setOpened(false)} refresh={refresh}/>}
     <div className="browse-content">
       {poster && <img className="browse-poster" loading="lazy" decoding="async" referrerPolicy="no-referrer"
@@ -131,8 +131,8 @@ function EventResults({ endpoint, filter, upcoming }: { upcoming: boolean; endpo
             aria-current={filter === key ? "page" : undefined} href={browseUrl(key, upcoming)}>{item}</Link>;
         })}
       </nav>
-      <button type="button" className="browse-upcoming" role="switch" aria-checked={upcoming} onClick={() => router.push(browseUrl(filter, !upcoming))}>
-        <span aria-hidden="true"/>Upcoming &amp; ongoing
+      <button type="button" className="browse-upcoming" role="switch" aria-checked={!upcoming} onClick={() => router.push(browseUrl(filter, !upcoming))}>
+        <span aria-hidden="true"/>Show Expired
       </button>
       <div className="calendar-tools"><span className="timezone"><Clock3 size={14}/>{zone.replaceAll("_", " ")}</span></div>
     </div>

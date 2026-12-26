@@ -119,6 +119,8 @@
 .event-form label,.platform-options{display:flex;flex-direction:column;gap:.6rem;min-width:0;font-size:.9rem}
 .event-form :is(input:not([type=checkbox]),select,textarea){display:block;min-width:0;width:100%;background:var(--bg);border:1px solid #ffffff28;color:var(--text);border-radius:.5rem;padding:.8rem .9rem;font:inherit;line-height:1.5}
 .event-form textarea{resize:vertical}
+.description-field{min-width:0}
+.description-field small{display:block;text-align:right;margin-top:.3rem;font-variant-numeric:tabular-nums}
 .event-form select:is([name="type"],[name="subtype"],[name="requirements"],[name="scope"]){
   appearance:none;padding-right:2.75rem;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23d3cfe3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -276,6 +278,7 @@ body:has(.event-sheet[open]){overflow:hidden}
 .browse-pages a{gap:.25rem;color:var(--lavender);padding:.55rem .3rem}
 .browse-pages a:hover{text-decoration:underline}
 .browse-card{background:var(--surface);border:1px solid var(--border);border-radius:1rem;padding:clamp(1rem,2.5vw,1.65rem);margin-bottom:1.4rem;overflow-wrap:anywhere}
+.browse-card.expired{background:#121317}
 .browse-content{display:flex;align-items:flex-start;gap:1.6rem}
 .browse-poster{width:36%;max-height:26rem;object-fit:contain;border-radius:.7rem;background:var(--bg)}
 .browse-copy{flex:1;min-width:0}

@@ -3,7 +3,7 @@ import { PlatformIcons } from "./platform-icons";
 import { AvatarRank } from "./avatar-rank";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
-import type { CalendarEvent, EventDetails } from "@oasis/shared";
+import { isActiveEvent, type CalendarEvent, type EventDetails } from "@oasis/shared";
 import { DiscordIcon, VRChatIcon } from "./brand";
 
 function calendarUrl(event: EventDetails) {
@@ -15,8 +15,9 @@ function calendarUrl(event: EventDetails) {
   });
 }
 
-export async function updateAttendance(id: number, action: "join" | "withdraw"): Promise<EventDetails> {
-  const response = await fetch("/api/calendar/" + id + "?action=" + action, { method: "POST" });
+export async function updateAttendance(event: CalendarEvent, action: "join" | "withdraw"): Promise<EventDetails> {
+  if (!isActiveEvent(event)) throw new Error("This event has ended.");
+  const response = await fetch("/api/calendar/" + event.id + "?action=" + action, { method: "POST" });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "Reopen the event to check your status.");
   return result;
@@ -48,7 +49,7 @@ export function EventDialog({ event, zone, close, refresh }: {
     setError("");
     setMessage("");
     try {
-      setData(await updateAttendance(event.id, action));
+      setData(await updateAttendance(current, action));
       if (action === "withdraw") setMessage("You’ve withdrawn from this event.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reopen the event to check your status.");
@@ -59,9 +60,10 @@ export function EventDialog({ event, zone, close, refresh }: {
   }
 
   const current = data ?? event;
+  const active = isActiveEvent(current);
   const waiting = !!data?.capacity && !!data.position && data.position > data.capacity;
   const full = !!data?.capacity && data.signupCount >= data.capacity;
-  const status = data?.hosting ? "You’re hosting this event." : waiting ? "You’re #" + (data.position! - data.capacity) + " on the waiting list."
+  const status = !active ? "This event has ended." : data?.hosting ? "You’re hosting this event." : waiting ? "You’re #" + (data.position! - data.capacity) + " on the waiting list."
     : data?.position ? "You’re signed up." : message || (full ? "This event is full. You can join the waiting list." : "");
   const communityUrl = data?.communityLink && /^https:\/\//i.test(data.communityLink) ? data.communityLink : null;
 
@@ -102,7 +104,7 @@ export function EventDialog({ event, zone, close, refresh }: {
       {error ? <p role="alert">{error}</p> : <div role="status">{status}{data?.warning && <p>{data.warning}</p>}</div>}
       <div className="draft-actions">
         {current.url && <a className="button button-ghost" href={current.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={17}/>Open in Discord</a>}
-        {data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : "button-primary")}
+        {active && data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : "button-primary")}
           onClick={() => void respond(data.position ? "withdraw" : "join")}>
           {busy ? "Saving…" : data.position ? "Withdraw" : full ? "Join waiting list" : "Sign up"}
         </button>}
