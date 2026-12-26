@@ -1,5 +1,5 @@
 name: Verify Oasis
-on: [push, pull_request]
+on: [push, pull_request, workflow_call]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
         run: |
           docker run -d --name oasis-test-db -p 127.0.0.1:33079:3306 -e MYSQL_ROOT_PASSWORD=test-only -e MYSQL_ROOT_HOST=% mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 --lower-case-table-names=1
           for attempt in $(seq 1 60); do
-            if docker exec -e MYSQL_PWD=test-only oasis-test-db mysql -uroot -e 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
+            if docker exec -e MYSQL_PWD=test-only oasis-test-db mysql --protocol=TCP -h127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1; then exit 0; fi
             sleep 2
           done
           docker logs oasis-test-db

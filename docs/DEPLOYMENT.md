@@ -90,14 +90,14 @@ The MySQL init script creates distinct bot, website and migration accounts. It r
 
 ## Publish images from GitHub
 
-1. Choose a reviewed commit containing `.github/workflows/release.yml`. Check the Verify Oasis results before releasing. Image publishing runs independently of database verification.
+1. Choose a reviewed commit containing `.github/workflows/release.yml`. Check the Verify Oasis results before releasing. The release workflow reruns Verify Oasis on the release commit. All checks must pass before the image publishing job starts.
 2. In GitHub, open Releases, draft a new release, choose the target commit and create a Docker-compatible tag such as `v1.0.0`. Publish the release. Published prereleases also trigger the workflow. Saving a draft or pushing a Git tag alone does not.
 3. Check **Actions → Publish release images**. The workflow uses the built-in GitHub token with package write access. The organization must allow package creation and the repository must have write access to any existing packages. Verify all three packages are private and linked to the repository.
 4. Confirm the successful run lists all three images under `ghcr.io/oasis-of-reason/` with the same release tag. A failed push can leave a partial set. Resolve the issue and rerun for the same commit before deploying.
 
 Publishing does not restart the server. On the deployment host, run `docker login ghcr.io -u YOUR_GITHUB_USERNAME` as the deployment user. At the password prompt enter a dedicated classic personal access token with `read:packages` and access to the private packages. Authorize organization SSO if required. Keep credentials out of Git and use a Docker credential helper.
 
-**Database readiness** — The current branch lacks the Prisma migration SQL files. Restore and verify the migration history against an isolated backup before deploying the migration image. A successful image build alone does not check the database schema.
+**Database readiness** — Rehearse the migration on an isolated restore of the production backup before deploying. Verification starts with an empty database, so it cannot detect unexpected values or schema changes in production.
 
 ## Release procedure
 

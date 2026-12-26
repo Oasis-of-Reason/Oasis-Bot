@@ -2,3 +2,4 @@
 Dockerfile text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
+packages/database/prisma/migrations/**/migration.sql text eol=lf

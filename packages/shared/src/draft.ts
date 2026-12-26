@@ -20,7 +20,9 @@ export interface DraftInput {
 
 export function parseDraft(form: FormData, originalStart?: string): DraftInput {
   function text(key: string, max: number) {
-    const value = form.get(key);
+    const raw = form.get(key);
+    // Multipart forms encode textarea line breaks as CRLF. Match the browser counter.
+    const value = key === "description" && typeof raw === "string" ? raw.replace(/\r\n?/g, "\n") : raw;
     if (typeof value !== "string" || !value.trim() || value.length > max) throw Error("Invalid " + key);
     return value.trim();
   }

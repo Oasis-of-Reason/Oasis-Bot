@@ -11,6 +11,19 @@ test("only moderators and admins can delete hosted events", () => {
   assert.deepEqual(ROLE_NAMES.map(canDeleteEvent), [false, false, false, true, true]);
 });
 
+test("multiline descriptions keep the same 4000-character limit after multipart submission", async () => {
+  const data = new FormData();
+  const description = "a".repeat(3998) + "\nb";
+  for (const [key, value] of Object.entries({ title: "Game night", type: "DISCORD", subtype: "GAMING",
+    description, activity: "Games", lengthMinutes: "60", capacityCap: "0", startTime: "2099-01-01T14:00:00.000Z" })) data.set(key, value);
+  assert.equal(parseDraft(data).description, description);
+  const submitted = await new Response(data).formData();
+  assert.equal(parseDraft(submitted).description, description);
+  data.set("description", description + "c");
+  const tooLong = await new Response(data).formData();
+  assert.throws(() => parseDraft(tooLong), /Invalid description/);
+});
+
 test("VRChat options, limits, and Discord-specific clearing", () => {
   const data = new FormData();
   for (const [key, value] of Object.entries({ title: "Game night", type: "VRCHAT", subtype: "GAMING",
