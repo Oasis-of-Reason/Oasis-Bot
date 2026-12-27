@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </nav>
           </div></header>}
       <div className="landing-body"><div className="landing-content">{children}</div></div>
-      <footer className="landing-footer"><div className="landing-footer-inner">Website last updated: <time dateTime="2026-12-24">24 December 2026</time></div></footer>
+      <footer className="landing-footer" aria-hidden="true" />
     </div>
   </body></html>;
 }

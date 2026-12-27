@@ -50,7 +50,7 @@ export function EventDialog({ event, zone, close, refresh }: {
     setMessage("");
     try {
       setData(await updateAttendance(current, action));
-      if (action === "withdraw") setMessage("You’ve withdrawn from this event.");
+      if (action === "withdraw") setMessage("You’ve signed off from this event.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reopen the event to check your status.");
     } finally {
@@ -104,9 +104,9 @@ export function EventDialog({ event, zone, close, refresh }: {
       {error ? <p role="alert">{error}</p> : <div role="status">{status}{data?.warning && <p>{data.warning}</p>}</div>}
       <div className="draft-actions">
         {current.url && <a className="button button-ghost" href={current.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={17}/>Open in Discord</a>}
-        {active && data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : "button-primary")}
+        {active && data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : full ? "button-primary" : "event-signup")}
           onClick={() => void respond(data.position ? "withdraw" : "join")}>
-          {busy ? "Saving…" : data.position ? "Withdraw" : full ? "Join waiting list" : "Sign up"}
+          {busy ? "Saving…" : data.position ? "Sign off" : full ? "Join waiting list" : "Sign up"}
         </button>}
       </div>
     </footer>

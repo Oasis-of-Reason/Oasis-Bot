@@ -44,7 +44,7 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
   const end = start && Number(length) > 0 && Number(length) <= 43200 ? new Date(+start + Number(length) * 60000) : null;
 
   const unchangedTime = initial && start && Math.floor(+start / 60000) === Math.floor(Date.parse(initial.startTime) / 60000);
-  const back = initial?.published ? "/events#published" : "/events";
+  const back = initial?.published ? "/events/myevents#published" : "/events/myevents";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -87,10 +87,10 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
       });
       const result = await response.json();
       if (!response.ok) { setError(result.error || "Refresh My Events before retrying."); return; }
-      if (action === "duplicate") window.location.replace("/events?copy=" + result.id + "#drafts");
-      else if (action === "delete") window.location.replace("/events?deleted=" + selected.id +
+      if (action === "duplicate") window.location.replace("/events/myevents?copy=" + result.id + "#drafts");
+      else if (action === "delete") window.location.replace("/events/myevents?deleted=" + selected.id +
         (result.cleanupFailed?.length ? "&warning=1" : "") + (selected.published ? "#published" : "#drafts"));
-      else window.location.replace("/events?published=" + selected.id + "#published");
+      else window.location.replace("/events/myevents?published=" + selected.id + "#published");
     } catch { setError("Couldn’t confirm the change. Check My Events and Discord before retrying."); }
     finally { setBusy(false); }
   }
@@ -110,7 +110,7 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
         <div className="filter-tabs" role="group" aria-label="Event status">
           {[["Drafts", drafts.length], ["Published", published.length]].map(([label, count]) =>
             <button key={label} className={tab === label ? "filter-tab selected" : "filter-tab"} aria-pressed={tab === label}
-              onClick={() => { setNotice(""); setTab(String(label)); setPublishedId(0); history.replaceState(null, "", label === "Published" ? "/events#published" : "/events#drafts"); }}>
+              onClick={() => { setNotice(""); setTab(String(label)); setPublishedId(0); history.replaceState(null, "", label === "Published" ? "/events/myevents#published" : "/events/myevents#drafts"); }}>
               {label} ({count})
             </button>)}
         </div>
@@ -162,7 +162,7 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
         {error && <p role="alert">{error}</p>}
         <div className="draft-actions">
           <button type="button" className="button button-ghost" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
-          {error && action !== "duplicate" ? <a className="button button-primary" href="/events">Refresh My Events</a> :
+          {error && action !== "duplicate" ? <a className="button button-primary" href="/events/myevents">Refresh My Events</a> :
             <button type="submit" className={action === "delete" ? "button confirm-delete" : "button button-primary"} disabled={busy}>
               {busy ? progress[action] : action === "duplicate" ? "Create draft" : action === "delete" ? "Delete permanently" : "Publish event"}
             </button>}

@@ -13,7 +13,7 @@ import { EventDialog, updateAttendance } from "./event-details";
 import { LastUpdated } from "./last-updated";
 
 function browseUrl(filter: string, upcoming: boolean, page = 1) {
-  return "/events/browse?filter=" + filter + "&page=" + page + (upcoming ? "&upcoming=1" : "");
+  return "/events?filter=" + filter + "&page=" + page + (upcoming ? "&upcoming=1" : "");
 }
 
 function Pagination({ page, total, filter, upcoming }: { upcoming: boolean; page: number; total: number; filter: string }) {
@@ -49,7 +49,7 @@ function EventCard({ event, zone, now, refresh }: {
     try {
       const result = await updateAttendance(event, joined ? "withdraw" : "join");
       const waiting = result.capacity && result.position && result.position > result.capacity;
-      setNotice([joined ? "You’ve withdrawn." : waiting ? "You’re on the waiting list." : "You’re signed up.", result.warning].filter(Boolean).join(" "));
+      setNotice([joined ? "You’ve signed off." : waiting ? "You’re on the waiting list." : "You’re signed up.", result.warning].filter(Boolean).join(" "));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Refresh to check your signup.");
     } finally {
@@ -90,8 +90,8 @@ function EventCard({ event, zone, now, refresh }: {
         aria-label={"Open " + event.title + " in Discord"} title="Open in Discord"><DiscordIcon size={20}/></a>}
       {active && event.accessible && <>
         <button className="button button-ghost" aria-haspopup="dialog" disabled={busy} onClick={() => { setNotice(""); setError(""); setOpened(true); }}>View details</button>
-        {!hosting && <button className={"button " + (joined ? "event-withdraw" : "button-primary")} disabled={busy} onClick={respond}>
-          {busy ? "Saving…" : joined ? "Withdraw" : full ? "Join waiting list" : "Sign up"}
+        {!hosting && <button className={"button " + (joined ? "event-withdraw" : full ? "button-primary" : "event-signup")} disabled={busy} onClick={respond}>
+          {busy ? "Saving…" : joined ? "Sign off" : full ? "Join waiting list" : "Sign up"}
         </button>}
       </>}
     </div>
@@ -148,7 +148,7 @@ function EventResults({ endpoint, filter, upcoming }: { upcoming: boolean; endpo
       </div>
       {data.events.map(event => <EventCard key={event.id} event={event} zone={zone} now={now} refresh={refresh}/>)}
       {!data.total && <div className="empty-state"><h2>No events</h2>
-        {(upcoming || filter !== "all") && <Link className="button button-ghost" href="/events/browse">Show all events</Link>}
+        {(upcoming || filter !== "all") && <Link className="button button-ghost" href="/events">Show all events</Link>}
       </div>}
       <Pagination page={data.page} total={data.total} filter={filter} upcoming={upcoming}/>
       <LastUpdated updatedAt={data.updatedAt} zone={zone}/>

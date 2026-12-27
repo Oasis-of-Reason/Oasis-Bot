@@ -1,12 +1,7 @@
-import { canDeleteEvent } from "@oasis/shared";
-import { requireSession } from "@/lib/session";
-import { getHostedEvents } from "@/lib/host-events";
-import { HostedEvents } from "@/components/hosted-events";
+import { EventBrowser } from "@/components/event-browser";
 
-export const metadata = { title: "My Events" };
+export const metadata = { title: "Events" };
 
-export default async function HostedEventsPage() {
-  const user = await requireSession();
-  const events = await getHostedEvents();
-  return <HostedEvents allowDelete={canDeleteEvent(user.role)} events={events} updatedAt={new Date().toISOString()}/>;
+export default function EventsPage() {
+  return <EventBrowser/>;
 }

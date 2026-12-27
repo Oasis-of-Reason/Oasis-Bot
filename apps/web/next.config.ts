@@ -8,6 +8,9 @@ const config: NextConfig = {
   transpilePackages: ["@oasis/database", "@oasis/shared"],
   poweredByHeader: false,
   devIndicators: false,
+  async redirects() {
+    return [{ source: "/events/browse", destination: "/events", permanent: true }];
+  },
   async headers() {
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
