@@ -8,6 +8,17 @@ function setting(name: string): string {
   return (file ? readFileSync(file, "utf8") : process.env[name] ?? "").trim();
 }
 
+export function getBotConfig() {
+  const origin = new URL(setting("BOT_INTERNAL_URL") || "http://bot:3210");
+  if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password ||
+      origin.pathname !== "/" || origin.search || origin.hash) {
+    throw new Error("BOT_INTERNAL_URL must be a plain HTTP(S) origin");
+  }
+  const secret = setting("DRAFT_KEY");
+  if (!/^[a-f0-9]{64}$/i.test(secret)) throw new Error("Invalid draft service key");
+  return { origin: origin.origin, secret };
+}
+
 export function getPublicOrigin(): string {
   const appUrl = new URL(setting("APP_URL") || "http://localhost:3000");
   if (appUrl.username || appUrl.password || appUrl.pathname !== "/" || appUrl.search || appUrl.hash) throw new Error("APP_URL must be a plain origin");

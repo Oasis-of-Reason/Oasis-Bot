@@ -23,9 +23,9 @@ async function readPoster(file: FormDataEntryValue | null) {
 
 export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0") {
   const path = process.env.DRAFT_KEY_FILE;
-  if (!path) return;
-  const secret = readFileSync(path, "utf8").trim();
-  if (!/^[a-f0-9]{64}$/.test(secret)) throw Error("Invalid draft service key");
+  if (!path && process.env.DRAFT_KEY === undefined) return; // Standalone Discord bot
+  const secret = (path ? readFileSync(path, "utf8") : process.env.DRAFT_KEY!).trim();
+  if (!/^[a-f0-9]{64}$/i.test(secret)) throw Error("Invalid draft service key");
   const guildId = process.env.OASIS_GUILD_ID!;
   const roles = ["EVENT_HOST", "COMMUNITY_GUIDE", "MODERATOR", "ADMIN"].map(r => process.env["ROLE_" + r + "_ID"]).filter(Boolean);
   const completed = new Map<string, Awaited<ReturnType<typeof manageEvent>>>();

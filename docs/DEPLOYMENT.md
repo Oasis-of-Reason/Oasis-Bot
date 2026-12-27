@@ -88,6 +88,23 @@ Fresh replay and data/session/permission tests were performed against a disposab
 
 The MySQL init script creates distinct bot, website and migration accounts. It runs only on an empty volume. The migration account receives schema privileges with grant option so the migration job can assign table-level application grants after tables exist. The website gets SELECT on Event, EventSignUps and CookiesUser and CRUD on WebSession. For member settings it can read and insert the Discord ID and three notification columns on User, and update only those three preferences. It cannot delete users or access personal reminder messages. Existing deployments need the column grant from scripts/migrate.mjs before enabling Settings. The bot gets DML permissions on its own tables and cannot access WebSession; it has no schema-changing privileges. If restoring user accounts separately, reconcile credentials/grants explicitly. These grants assume new service accounts: remove any pre-existing broad grants deliberately before reusing old accounts.
 
+## Railway runtime configuration
+
+Use images built from a release containing these changes. The initial `v1.0.0.0` images require Docker secret files and the Compose hostname. Compose users can keep their existing settings.
+
+Create services named `mysql`, `migrate`, `bot` and `web` in the same new Railway environment. Only expose `web` publicly. Use the image defaults for the three application start commands. Disable sleeping for the bot, keep one bot replica and stop the old bot before the final export and cutover.
+
+| Service | Variables |
+| --- | --- |
+| Web and bot | Share one `DRAFT_KEY` (64 random hexadecimal characters), `OASIS_GUILD_ID`, `DISCORD_CLIENT_ID` and all five role IDs from the production example. |
+| Web | Set `BOT_INTERNAL_URL=http://bot.railway.internal:3210`, `HOSTNAME=0.0.0.0`, `PORT=3000`, HTTPS `APP_URL`, `DISCORD_CLIENT_SECRET` and an independent 64-hex-character `TOKEN_ENCRYPTION_KEY`. Use `/api/health` and register `APP_URL` plus `/auth/callback` in Discord. |
+| Bot | Set `DISCORD_TOKEN`, the five default channel IDs, calendar IDs, VRChat credentials and `TZ=Europe/London`. For Google Calendar, set `GOOGLE_CREDENTIALS_JSON` to the complete service account JSON object, preserving JSON newline escapes. Leave `isDev` unset. |
+| Migrate | Set `ALLOW_DATABASE_MIGRATIONS=1` for an intentional migration, restart policy Never. Wait for a successful exit before starting the apps. |
+
+Give each application its own `DATABASE_URL` using `mysql://USER:PASSWORD@mysql.railway.internal:3306/oasisbot` with its matching `oasis_web`, `oasis_bot` or `oasis_migrate` account. Initialize MySQL 8.4 with `--lower-case-table-names=1` on a fresh volume at `/var/lib/mysql`. Restore the full backup before running migrations. Railway doesn't run the Compose initialization script, so create those three accounts with separate passwords and grant only the migration account `ALL PRIVILEGES ON oasisbot.* WITH GRANT OPTION` before running the job. The migration job grants the runtime accounts their table permissions.
+
+Store secrets in the deployment platform. Leave file paths unset on Railway. Docker's `DRAFT_KEY_FILE` and `GOOGLE_APPLICATION_CREDENTIALS` take precedence over their inline equivalents. Without an explicit bot URL the web image uses `http://bot:3210`. The health endpoint checks configuration and MySQL. Also test the signed-in Events page and cookie leaderboard to verify private bot connectivity.
+
 ## Publish images from GitHub
 
 1. Choose a reviewed commit containing `.github/workflows/release.yml`. Check the Verify Oasis results before releasing. The release workflow reruns Verify Oasis on the release commit. All checks must pass before the image publishing job starts.

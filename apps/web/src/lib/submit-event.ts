@@ -1,9 +1,8 @@
 import "server-only";
-import { readFileSync } from "node:fs";
 import { draftLimit, canHost, canDeleteEvent } from "@oasis/shared";
 import { prisma } from "@oasis/database";
 import { getSession } from "@/lib/session";
-import { getConfig, getPublicOrigin } from "@/lib/config";
+import { getBotConfig, getConfig, getPublicOrigin } from "@/lib/config";
 import { isSameOrigin } from "@/lib/security";
 
 const reply = (body: object, status: number) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -37,8 +36,8 @@ export async function submitEvent(request: Request, target: string) {
       }
       chunks.push(value);
     }
-    const secret = readFileSync(process.env.DRAFT_KEY_FILE!, "utf8").trim();
-    const response = await fetch("http://bot:3210/drafts" + target, {
+    const { origin, secret } = getBotConfig();
+    const response = await fetch(origin + "/drafts" + target, {
       method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(60000),
       headers: { "content-type": type, "x-host-id": user.userId, "x-request-id": key, authorization: "Bearer " + secret },
       body: new Uint8Array(Buffer.concat(chunks)),
