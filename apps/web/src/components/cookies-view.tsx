@@ -8,8 +8,8 @@ export function CookiesView({ quip }: { quip: string }) {
   return <>
     <div className="page-heading"><div><h1>My cookies</h1></div></div>
     {error && <div className="data-error" role="alert">{error}<button onClick={() => void refresh()}>Try again</button></div>}
-    <section className="cookie-panel" aria-label="Your cookie balance"><p className="eyebrow">COOKIE BALANCE</p><div className="cookie-number" aria-live="polite">{data ? data.balance.toLocaleString("en-GB") : loading ? <span className="number-loading">···</span> : "—"}</div><p className="cookie-unit">{data?.balance === 1 ? "cookie" : "cookies"}</p>
-      {data && <p className="cookie-rank" aria-live="polite">
+    <section className="rewards-panel" aria-label="Your cookie balance"><p className="eyebrow">COOKIE BALANCE</p><div className="rewards-number" aria-live="polite">{data ? data.balance.toLocaleString("en-GB") : loading ? <span className="number-loading">···</span> : "—"}</div><p className="rewards-unit">{data?.balance === 1 ? "cookie" : "cookies"}</p>
+      {data && <p className="rewards-rank" aria-live="polite">
         <Trophy size={16} aria-hidden="true"/> Cookie rank
         <strong>{data.rank === null ? "Unranked" : "#" + data.rank.toLocaleString("en-GB")}</strong>
       </p>}

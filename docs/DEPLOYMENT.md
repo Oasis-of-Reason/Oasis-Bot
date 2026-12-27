@@ -105,6 +105,25 @@ Give each application its own `DATABASE_URL` using `mysql://USER:PASSWORD@mysql.
 
 Store secrets in the deployment platform. Leave file paths unset on Railway. Docker's `DRAFT_KEY_FILE` and `GOOGLE_APPLICATION_CREDENTIALS` take precedence over their inline equivalents. Without an explicit bot URL the web image uses `http://bot:3210`. The health endpoint checks configuration and MySQL. Also test the signed-in Events page and cookie leaderboard to verify private bot connectivity.
 
+## Automatic Railway updates
+
+Push to `main` to run **Verify Oasis**. After the tests and disposable database checks pass, the deploy job compares each Railway service with the code in its running image. It builds the selected images, smoke-tests the web image when selected, pushes them to GHCR as `sha-<full commit hash>`, and updates Railway. No GitHub release is required. Pull requests and other branches cannot deploy.
+
+| Changed inputs | Production services |
+| --- | --- |
+| `apps/web/` | web |
+| `apps/bot/`, bot entrypoint | bot |
+| Shared code, database client, root dependencies or Docker build configuration | bot and web |
+| Migration SQL or migration script | migrate |
+| Prisma schema | migrate, bot and web |
+| Tests, documentation or workflow edits alone | none |
+
+The production environment needs a Railway project token saved as the GitHub environment secret `RAILWAY_TOKEN` under `railway-production`. Restrict that environment to the branch `main`. Keep the Railway services named `migrate`, `bot` and `web`, with GHCR pull access configured. Keep automatic image updates off in Railway. The migration service needs `ALLOW_DATABASE_MIGRATIONS=1` and restart policy Never. The web healthcheck must use `/api/health`.
+
+Migrations run before the bot and web. A migration must exit successfully and report completed grants, and the bot must report worker startup. Write backward-compatible migrations because existing instances keep running during the change. Keep current backups. A failed rollout stops at that service. Check the job summary and Railway logs, then retry the latest main workflow or push a fix. Resolve failed Prisma migrations before retrying. Rolling back an app image does not undo a database change.
+
+Only numeric release tags such as `v1.0.0.2` and `sha-<full commit hash>` are recognized as baselines. Keep those commits and tags accessible. Superseded pushes skip deployment and the latest push includes any undeployed changes. To roll back an app, select its previous working image in Railway and revert the offending change on main before the next push.
+
 ## Publish images from GitHub
 
 1. Choose a reviewed commit containing `.github/workflows/release.yml`. Check the Verify Oasis results before releasing. The release workflow reruns Verify Oasis on the release commit. All checks must pass before the image publishing job starts.

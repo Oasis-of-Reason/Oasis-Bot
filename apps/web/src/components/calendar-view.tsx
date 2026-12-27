@@ -3,7 +3,7 @@ import { PlatformRestriction } from "./platform-icons";
 import { AvatarRank } from "./avatar-rank";
 import { LastUpdated } from "./last-updated";
 import { useEffect, useState } from "react";
-import { CalendarDays, Clock3, Users, RefreshCw } from "lucide-react";
+import { Clock3, Users, RefreshCw } from "lucide-react";
 import { eventFilters as filters, dayKey, isActiveEvent, isEventOngoing, type CalendarEvent } from "@oasis/shared";
 import { DiscordIcon, VRChatIcon } from "./brand";
 import { EventDialog } from "./event-details";
@@ -39,7 +39,7 @@ export function CalendarView({ personal = false }: { personal?: boolean }) {
   let previousWeek = "";
   return <>
     {selected && <EventDialog key={selected.id} event={selected} zone={zone} close={() => setSelected(null)} refresh={refresh}/>}
-    <div className="page-heading"><div>{personal ? <h2 className="my-events">My Signups</h2> : <h1>Calendar</h1>}</div><span className="month-label"><CalendarDays size={17}/>{now ? now.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: zone }) : "Calendar"}</span></div>
+    <div className="page-heading"><div>{personal ? <h2 className="my-events">My Signups</h2> : <h1>Calendar</h1>}</div></div>
     <div className="calendar-toolbar"><div className="filter-tabs" role="group" aria-label="Filter events">{filters.map(item => <button key={item} className={filter === item ? "filter-tab selected" : "filter-tab"} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}</div><div className="calendar-tools"><span className="timezone"><Clock3 size={14}/>{zone.replaceAll("_", " ")}</span></div></div>
     {error && <div className="data-error" role="alert">{error}<button onClick={() => void refresh()}>Try again</button></div>}
     {loading && !data && <div className="calendar-loading" role="status"><span className="skeleton"/><span className="skeleton"/><span className="skeleton"/><p>Loading events…</p></div>}

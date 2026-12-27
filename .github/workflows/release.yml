@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   verify:
-    uses: ./.github/workflows/verify.yml
+    uses: ./.github/workflows/checks.yml
   publish:
     needs: verify
     permissions:
