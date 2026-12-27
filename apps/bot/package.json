@@ -1,0 +1,13 @@
+{
+  "name": "@oasis/bot", "version": "1.0.0", "private": true,
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "build": "tsup", "start": "node dist/index.js", "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@oasis/database": "*", "@oasis/shared": "*", "@prisma/client": "6.19.3",
+    "axios": "^1.13.2", "chrono-node": "^2.9.0", "discord.js": "^14.19.3",
+    "dotenv": "^16.5.0", "googleapis": "^167.0.0", "node-fetch": "^3.3.2"
+  },
+  "devDependencies": { "@types/node-fetch": "^2.6.12", "tsup": "^8.4.0" }
+}

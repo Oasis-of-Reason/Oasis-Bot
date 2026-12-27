@@ -1,0 +1,8 @@
+# Local test stack: no public proxy, loopback-only website, separate project/DB.
+# docker compose -p oasis-test --env-file .env.test -f compose.yaml -f compose.local.yaml ...
+services:
+  web:
+    env_file: !override ["${OASIS_TEST_SETTINGS_FILE:-.env.test}"]
+    ports: !override ["127.0.0.1:3100:3000"]
+  bot:
+    env_file: !override ["${OASIS_TEST_SETTINGS_FILE:-.env.test}"]

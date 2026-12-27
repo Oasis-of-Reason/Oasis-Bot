@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/.env
+**/.env.*
+**/googleBotCalendar.json
+**/*.pem
+**/*.key
+**/dist
+**/.next
+**/*.log
+.tools
+secrets
+backups
+memory
+test-results
