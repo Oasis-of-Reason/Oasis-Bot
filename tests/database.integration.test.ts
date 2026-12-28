@@ -24,7 +24,12 @@ test("database integration: guild isolation, published visibility, cookies and l
   try {
     await admin.event.deleteMany({ where: { guildId: { in: [guild, otherGuild] } } });
     await admin.cookies.deleteMany({ where: { id: { in: [guild, otherGuild] } } });
-    const first = await admin.event.create({ data });
+    const description = "花札 🃏\n馬鹿っ花・こいこい";
+    const first = await bot.event.create({ data: { ...data, description } });
+    for (const client of [bot, website]) {
+      const stored = await client.event.findUniqueOrThrow({ where: { id: first.id }, select: { description: true } });
+      assert.equal(stored.description, description, "Event text must survive a full Unicode round trip");
+    }
     const ongoing = await admin.event.create({ data: { ...data, title: "Long ongoing", startTime: new Date("2026-12-12T11:00:00Z"), lengthMinutes: 300 } });
     await admin.event.create({ data: { ...data, title: "Finished", startTime: new Date("2026-12-12T11:00:00Z"), lengthMinutes: 240 } });
     await admin.event.create({ data: { ...data, title: "Private draft", published: false } });

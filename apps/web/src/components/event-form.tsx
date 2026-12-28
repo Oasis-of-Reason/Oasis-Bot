@@ -126,7 +126,9 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
               {starts.map(d => <option key={+d} value={d.toISOString()}>{display(d)} ({d.toISOString().slice(11,16)} UTC)</option>)}
             </select></label>}
           <div className="wide local-preview" aria-live="polite">
-            <Clock3 size={17}/><div>{zone && <strong>Your timezone · {zone.replaceAll("_", " ")}</strong>}
+            <Clock3 size={17}/><div>{zone && (initial
+              ? <strong>Your timezone · {zone.replaceAll("_", " ")}</strong>
+              : <>Use your own local timezone - <strong>Yours is: {zone.replaceAll("_", " ")}</strong></>)}
               {day && time && !starts.length && <p>This local time doesn’t exist because the clocks change. Choose another time.</p>}
               {start && <p>Starts {display(start)}{end && <><br/>Ends {display(end)}</>}</p>}
             </div>
@@ -135,11 +137,11 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
       </fieldset>
       <fieldset disabled={busy}>
         <legend><ImagePlus size={19}/> Poster <small>Optional</small></legend>
-        <label>Upload an image<input name="poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>PNG, JPEG, WebP or GIF up to 8 MB. {initial ? "Leave blank to keep the current poster." : "Leave blank to use the bot’s default poster."}</small></label>
+        <label>Upload an image<input name="poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>PNG, JPEG, WebP or GIF up to 8 MB.{initial && " Leave blank to keep the current poster."}</small></label>
       </fieldset>
       <CohostPicker initial={initial} busy={busy}/>
       {error && <p className="data-error" role="alert">{error}</p>}
-      <div className="draft-actions"><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Saving…" : initial ? (initial.published ? "Update published event" : "Save draft") : "Create Discord draft"}</button>
+      <div className="draft-actions"><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Saving…" : initial ? (initial.published ? "Update published event" : "Save draft") : "Create draft"}</button>
         {!busy && <a className="button button-ghost" href={initial ? back : "/dashboard"}>Cancel</a>}</div>
     </form>
   </>;
