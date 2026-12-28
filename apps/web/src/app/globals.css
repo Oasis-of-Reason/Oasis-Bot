@@ -61,6 +61,18 @@
 .dashboard-stat dt{display:flex;align-items:center;gap:.6rem;font-size:.9rem;color:var(--muted)}
 .dashboard-stat svg{color:var(--lavender);flex-shrink:0}
 .dashboard-stat dd{margin:.6rem 0 0;font-size:1.9rem;line-height:1.25;font-weight:600}
+.dashboard-stats:has(>:nth-child(4):last-child) .dashboard-stat{flex-basis:calc((100% - 1rem)/2)}
+.attendance-history{margin:1rem 0 0;background:var(--surface);border:1px solid var(--border);border-radius:.8rem;padding:1.15rem clamp(.6rem,3vw,1.5rem)}
+.attendance-history figcaption{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;font-size:.95rem}
+.attendance-history figcaption span,.attendance-history time{font-size:.8rem;color:var(--muted)}
+.attendance-history ol{list-style:none;display:grid;grid-template-columns:repeat(6,1fr);margin:2.5rem 0 0;padding:0}
+.attendance-history li{text-align:center;min-width:0}
+.attendance-column{height:7rem;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:1px solid #ffffff30;background:repeating-linear-gradient(to bottom,var(--border) 0 1px,transparent 1px 25%)}
+.attendance-column strong{font-size:.85rem;font-weight:500;margin-bottom:.25rem}
+.attendance-column div{flex-shrink:0;width:min(55%,3rem);background:linear-gradient(#c1a3f5,#7951bc);border-radius:.35rem .35rem 0 0}
+.attendance-history time{display:block;margin-top:.5rem}
+.attendance-history li:last-child .attendance-column div{background:linear-gradient(var(--mint),#348d86)}
+.attendance-history li:last-child time{color:var(--mint)}
 @media(max-width:1420px){
   html{scroll-padding-top:9rem}
   .member-header-inner{padding:1.25rem 5% 0;gap:0;flex-wrap:wrap}

@@ -1,6 +1,8 @@
 import { CalendarView } from "@/components/calendar-view";
 import Link from "next/link";
-import { CalendarCheck, ChartColumn, Cookie, Trophy, CalendarDays, Users, UserRoundCheck, Clock3, Star, Medal, Dices, CalendarRange, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ChartColumn, Cookie, Trophy, CalendarDays, Users, UserRoundCheck, Clock3, Star, Medal, Dices, ChartPie } from "lucide-react";
+import { Stat } from "@/components/dashboard-stat";
+import { cookieShare } from "@/lib/dashboard-summary";
 import { getCookieStanding, prisma } from "@oasis/database";
 import { categories } from "@/components/event-categories";
 import { MonthlyAttendance } from "@/components/monthly-attendance";
@@ -10,41 +12,39 @@ import { getEventStats } from "@/lib/event-stats";
 
 export const metadata = { title: "Dashboard" };
 
-function Stat({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: React.ReactNode }) {
-  return <div className="dashboard-stat">
-    <dt><Icon size={18} aria-hidden/>{label}</dt>
-    <dd>{typeof value === "number" ? value.toLocaleString("en-GB") : value}</dd>
-  </div>;
+function duration(minutes: number) {
+  const hours = Math.floor(minutes / 60).toLocaleString("en-GB");
+  return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
 }
 
 async function MyStats() {
   const { userId, role } = await requireSession();
   const { guildId } = getConfig();
-  const [{ balance, rank }, { attended, minutes, attendanceRank, favourite, recentStarts, hosting }, record] = await Promise.all([
+  const [{ balance, rank }, { attended, minutes, attendanceRank, favourite, starts, hosting }, record, community] = await Promise.all([
     getCookieStanding(guildId, userId), getEventStats(guildId, userId, role),
     prisma.cookiesUser.findUnique({ where: { guildId_userId: { guildId, userId } }, select: { mostCookiesLost: true } }),
+    prisma.cookiesUser.aggregate({ where: { guildId, cookies: { gt: 0 } }, _sum: { cookies: true } }),
   ]);
-  const hours = Math.floor(minutes / 60).toLocaleString("en-GB");
-  const duration = minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
   return <section aria-label="My stats">
     <h2 className="stats-heading">Cookies</h2>
     <dl className="dashboard-stats">
       <Stat icon={Cookie} label="Cookie balance" value={balance}/>
       <Stat icon={Trophy} label="Cookie rank" value={rank === null ? "Unranked" : "#" + rank.toLocaleString("en-GB")}/>
+      <Stat icon={ChartPie} label="Share of community cookies" value={cookieShare(balance, community._sum.cookies ?? 0)}/>
       <Stat icon={Dices} label="Most cookies lost in one gamble" value={record?.mostCookiesLost ?? 0}/>
     </dl>
     <h2 className="stats-heading">Events</h2>
-    <dl className="dashboard-stats">
+    <MonthlyAttendance starts={starts}>
       <Stat icon={CalendarCheck} label="Events attended" value={attended}/>
       <Stat icon={Medal} label="Attendance rank" value={attendanceRank === null ? "Unranked" : "#" + attendanceRank.toLocaleString("en-GB")}/>
-      <Stat icon={Clock3} label="Total hours attended" value={duration}/>
-      <Stat icon={CalendarRange} label="Events attended this month" value={<MonthlyAttendance starts={recentStarts}/>}/>
+      <Stat icon={Clock3} label="Total hours attended" value={duration(minutes)}/>
       <Stat icon={Star} label="Favourite event category" value={favourite ? categories[favourite]?.label ?? favourite : "—"}/>
-    </dl>
+    </MonthlyAttendance>
     {hosting && <>
       <h2 className="stats-heading">Hosting</h2>
       <dl className="dashboard-stats">
         <Stat icon={CalendarDays} label="Events hosted" value={hosting.hosted}/>
+        <Stat icon={Clock3} label="Total hours hosted" value={duration(hosting.minutes)}/>
         <Stat icon={Users} label="Total attendance at your events" value={hosting.guests}/>
         <Stat icon={UserRoundCheck} label="Unique attendees at your events" value={hosting.uniqueGuests}/>
       </dl>

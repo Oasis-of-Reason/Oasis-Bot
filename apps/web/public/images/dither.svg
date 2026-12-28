@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="160" viewBox="0 0 32 40" shape-rendering="crispEdges">
-  <!-- Each cell is four CSS pixels. The larger repeat spaces out the cyan highlights. -->
+  <!-- Each cell is four CSS pixels. The larger repeat spaces out the blue highlights. -->
   <defs>
     <pattern id="bayer" patternUnits="userSpaceOnUse" width="4" height="4">
       <path fill="#dcb1df" fill-opacity=".30" d="M0 0h1v1H0zM2 2h1v1H2z"/>
@@ -9,6 +9,6 @@
     </pattern>
   </defs>
   <rect width="32" height="40" fill="url(#bayer)"/>
-  <path fill="#349fae" fill-opacity=".95" d="M4 4h1v1H4zM22 10h1v1H22zM12 24h1v1H12zM28 32h1v1H28z"/>
-  <path fill="#338d9f" fill-opacity=".62" d="M14 2h1v1H14zM8 14h1v1H8zM30 18h1v1H30zM20 22h1v1H20zM2 30h1v1H2zM16 36h1v1H16z"/>
+  <path fill="#3979e3" fill-opacity=".95" d="M4 4h1v1H4zM22 10h1v1H22zM12 24h1v1H12zM28 32h1v1H28z"/>
+  <path fill="#3468cc" fill-opacity=".62" d="M14 2h1v1H14zM8 14h1v1H8zM30 18h1v1H30zM20 22h1v1H20zM2 30h1v1H2zM16 36h1v1H16z"/>
 </svg>

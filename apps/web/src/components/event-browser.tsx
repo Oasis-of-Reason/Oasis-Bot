@@ -10,6 +10,7 @@ import { useCommunityData } from "./use-community-data";
 import { DiscordIcon, VRChatIcon } from "./brand";
 import { categories, participationLabels } from "./event-categories";
 import { EventDialog, updateAttendance } from "./event-details";
+import { EventDescription } from "./event-description";
 import { LastUpdated } from "./last-updated";
 
 function browseUrl(filter: string, upcoming: boolean, page = 1) {
@@ -80,7 +81,7 @@ function EventCard({ event, zone, now, refresh }: {
           {!!event.lengthMinutes && <span>· {event.lengthMinutes} min</span>}
           {!active ? <span className="browse-ended">Ended</span> : isEventOngoing(event, now) && <span className="live-label"><i/>Live now</span>}
         </div>
-        {event.description && <p className="event-description">{event.description}</p>}
+        {event.description && <EventDescription text={event.description}/>}
         {!event.accessible && <p className="browse-ended">Discord event details unavailable.</p>}
       </div>
     </div>

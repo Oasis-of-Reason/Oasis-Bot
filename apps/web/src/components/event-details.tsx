@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { isActiveEvent, type CalendarEvent, type EventDetails } from "@oasis/shared";
 import { DiscordIcon, VRChatIcon } from "./brand";
+import { EventDescription } from "./event-description";
 
 function calendarUrl(event: EventDetails) {
   const start = Date.parse(event.startTime);
@@ -81,7 +82,7 @@ export function EventDialog({ event, zone, close, refresh }: {
       {!data && !error && <p role="status">Loading event details…</p>}
       {data && <>
         {data.imageUrl?.startsWith("https://cdn.discordapp.com/") && <img className="event-poster" src={data.imageUrl} alt="Event poster" onError={e => { e.currentTarget.hidden = true; }}/>}
-        {data.description && <p className="event-description">{data.description}</p>}
+        {data.description && <EventDescription text={data.description}/>}
         <dl>
           <div><dt>Host</dt><dd>{data.host}</dd></div>
           {!!data.cohosts.length && <div><dt>Co-hosts</dt><dd>{data.cohosts.join(", ")}</dd></div>}

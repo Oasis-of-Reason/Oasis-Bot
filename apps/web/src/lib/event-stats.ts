@@ -5,7 +5,7 @@ import { canHost, type CommunityRole } from "@oasis/shared";
 export async function getEventStats(guildId: string, userId: string, role: CommunityRole, now = new Date(), db = prisma) {
   // UNION keeps one attendance per member/event across all three roles.
   const events = await db.$queryRaw<Array<{
-    startTime: Date; duration: number | null; subtype: string; standing: bigint;
+    startTime: Date; duration: number | null; subtype: string; standing: bigint; hostId: string;
   }>>`
     WITH completed AS (
       SELECT id, hostId, startTime, lengthMinutes, subtype FROM Event
@@ -19,7 +19,7 @@ export async function getEventStats(guildId: string, userId: string, role: Commu
       SELECT userId, RANK() OVER (ORDER BY COUNT(*) DESC) AS standing
       FROM participation GROUP BY userId
     )
-    SELECT e.startTime, e.lengthMinutes AS duration, e.subtype, r.standing
+    SELECT e.startTime, e.lengthMinutes AS duration, e.subtype, r.standing, e.hostId
     FROM participation p JOIN completed e ON e.id = p.eventId
     JOIN standings r ON r.userId = p.userId
     WHERE p.userId = ${userId} ORDER BY e.startTime DESC, e.id DESC
@@ -33,7 +33,7 @@ export async function getEventStats(guildId: string, userId: string, role: Commu
     attendanceRank: events.length ? Number(events[0].standing) : null,
     favourite: [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
     // Only the browser knows which side of local midnight these starts fall on.
-    recentStarts: events.map(e => e.startTime.getTime()).filter(t => t >= now.getTime() - 32 * 86400000),
+    starts: events.map(e => e.startTime.getTime()),
   };
   if (!canHost(role)) return { ...stats, hosting: null };
 
@@ -46,6 +46,7 @@ export async function getEventStats(guildId: string, userId: string, role: Commu
       AND TIMESTAMPADD(MINUTE, GREATEST(COALESCE(e.lengthMinutes, 0), 0), e.startTime) <= ${now}
   `;
   return { ...stats, hosting: {
+    minutes: events.reduce((sum, e) => sum + (e.hostId === userId ? Math.max(0, e.duration ?? 0) : 0), 0),
     hosted: Number(host.hosted), guests: Number(host.guests), uniqueGuests: Number(host.uniqueGuests),
   } };
 }
