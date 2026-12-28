@@ -143,7 +143,7 @@ export function EventForm({ initial, host }: { initial?: Awaited<ReturnType<type
         <legend><CalendarDays size={19}/> Date and time</legend>
         <div className="event-fields timing-fields">
           <label>Start date<input type="date" required min={zone && !initial ? dayKey(new Date(), zone) : undefined} value={day} onChange={e => { setDay(e.target.value); setChoice(""); }} onClick={e => e.currentTarget.showPicker?.()}/></label>
-          <label>Local start time<input type="time" required value={time} onChange={e => { setTime(e.target.value); setChoice(""); }}/></label>
+          <label>Start time<input type="time" required value={time} onChange={e => { setTime(e.target.value); setChoice(""); }}/></label>
           <label>Length in minutes<input type="number" name="lengthMinutes" min="0" max="43200" required value={length} onChange={e => setLength(e.target.value)}/></label>
           {starts.length > 1 && <label className="wide">The clocks go back on this date. Choose a start time.
             <select required value={choice} onChange={e => setChoice(e.target.value)}><option value="">Select…</option>
@@ -152,7 +152,7 @@ export function EventForm({ initial, host }: { initial?: Awaited<ReturnType<type
           <div className="wide local-preview" aria-live="polite">
             <Clock3 size={17}/><div>{zone && (initial
               ? <strong>Your timezone · {zone.replaceAll("_", " ")}</strong>
-              : <>Use your own local timezone - <strong>Yours is: {zone.replaceAll("_", " ")}</strong></>)}
+              : "Use your own local time")}
               {day && time && !starts.length && <p>This local time doesn’t exist because the clocks change. Choose another time.</p>}
               {start && <p>Starts {display(start)}{end && <><br/>Ends {display(end)}</>}</p>}
             </div>

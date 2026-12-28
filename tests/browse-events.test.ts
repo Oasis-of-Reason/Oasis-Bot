@@ -48,7 +48,7 @@ test("event browsing pages published events within the guild and gates extra det
   const guildId = "100000000000000000";
   const member = {
     id: "200000000000000000",
-    guild: { id: guildId, channels: { fetch: async (id: string) => ({
+    guild: { id: guildId, members: { cache: new Map([["other", { displayName: "Film Host" }]]) }, channels: { fetch: async (id: string) => ({
       type: ChannelType.PublicThread, guildId, parentId: "channel",
       permissionsFor: () => ({ has: () => id === "visible" }),
     }) } },
@@ -75,6 +75,8 @@ test("event browsing pages published events within the guild and gates extra det
   assert.equal(query.skip, 20);
   assert.equal(query.take, 20);
   assert.equal(result.page, 2);
+  assert.equal(result.events[0].host, "Film Host");
+  assert.equal(result.events[1].host, null);
   assert.equal(result.events[0].description, row.description);
   assert.equal(result.events[0].imageUrl, row.imageUrl);
   assert.equal(result.events[0].participation, "signup");

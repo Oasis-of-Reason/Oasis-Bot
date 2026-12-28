@@ -36,13 +36,25 @@ export async function visibleThread(member: GuildMember, event: {
   return thread;
 }
 
+export function memberNameLookup(guild: GuildMember["guild"]) {
+  const names = new Map<string, Promise<string>>();
+  async function resolve(userId: string) {
+    const user = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
+    return user?.displayName || user?.nickname || guild.client.users.cache.get(userId)?.displayName || "Unknown member";
+  }
+  return (userId: string) => {
+    const cached = names.get(userId);
+    if (cached) return cached;
+    const name = resolve(userId);
+    names.set(userId, name);
+    return name;
+  };
+}
+
 export async function eventDetails(member: GuildMember, id: number): Promise<EventDetails> {
   const { event, thread } = await accessibleEvent(member, id);
   const guild = member.guild;
-  const name = async (userId: string) => {
-    const user = guild.members.cache.get(userId) ?? await guild.members.fetch(userId).catch(() => null);
-    return user?.displayName || user?.nickname || guild.client.users.cache.get(userId)?.displayName || "Unknown member";
-  };
+  const name = memberNameLookup(guild);
   const [host, cohosts, names] = await Promise.all([
     name(event.hostId), Promise.all(event.cohosts.map(c => name(c.userId))),
     Promise.all(event.signups.map(s => name(s.userId))),

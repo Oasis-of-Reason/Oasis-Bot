@@ -86,6 +86,7 @@ export const eventFilters = ["All events", "Discord", "VRChat", "Cinema"] as con
 export type EventFilter = typeof eventFilters[number];
 export const eventsPerPage = 20;
 export interface BrowseEvent extends CalendarEvent {
+  host: string | null;
   description: string | null;
   imageUrl: string | null;
   accessible: boolean;

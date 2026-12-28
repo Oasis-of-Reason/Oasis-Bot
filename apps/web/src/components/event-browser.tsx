@@ -69,6 +69,7 @@ function EventCard({ event, zone, now, refresh }: {
               {event.participation && <span className={"participation-badge " + event.participation}>{participationLabels[event.participation]}</span>}
             </div>
             <h2>{event.title}</h2>
+            {event.host && <div className="browse-meta">Hosted by {event.host}</div>}
           </div>
         </div>
         <div className="browse-date">

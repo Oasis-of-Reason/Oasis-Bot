@@ -2,7 +2,7 @@ import { eventPoster } from "./eventPoster";
 import type { GuildMember } from "discord.js";
 import { getActiveEventIds, prisma } from "@oasis/database";
 import { eventLink, parsePlatforms, eventsPerPage, type BrowseEvent, type EventPage } from "@oasis/shared";
-import { visibleThread } from "./attendance";
+import { memberNameLookup, visibleThread } from "./attendance";
 
 export async function browseEvents(member: GuildMember, requested: number, filter: string, upcoming = false): Promise<EventPage> {
   const guildId = member.guild.id;
@@ -28,6 +28,7 @@ export async function browseEvents(member: GuildMember, requested: number, filte
       _count: { select: { signups: true } },
     },
   });
+  const name = memberNameLookup(member.guild);
   const events = await Promise.all(rows.map(async (row): Promise<BrowseEvent> => {
     // Calendar metadata remains available for archived or inaccessible threads.
     // Only include the extra details after checking the viewer's Discord access.
@@ -40,6 +41,7 @@ export async function browseEvents(member: GuildMember, requested: number, filte
       publishedAt: row.publishedAt?.toISOString() ?? null, capacity: row.capacityCap,
       signupCount: row._count.signups, participation, accessible: !!thread,
       url: thread ? eventLink(guildId, row) : null,
+      host: thread ? await name(row.hostId) : null,
       description: thread ? row.description : null,
       imageUrl: thread && row.imageUrl?.startsWith("https://cdn.discordapp.com/") ? await eventPoster(thread, row) : null,
     };
