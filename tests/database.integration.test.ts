@@ -57,6 +57,18 @@ test("database integration: guild isolation, published visibility, cookies and l
     assert.deepEqual((await getCalendarEvents(guild, now, cohost)).map(e => e.participation), ["signup", "cohost"]);
     assert.deepEqual((await getCalendarEvents(guild, now, cohost, false)).map(e => e.participation), ["signup", "cohost"]);
     await admin.eventSignUps.create({ data: { eventId: first.id, userId: cohost } });
+    const { getEventStats } = await import("../apps/web/src/lib/event-stats");
+    const later = new Date("2026-12-12T18:00:00Z");
+    const early = +new Date("2026-12-12T11:00:00Z");
+    const afternoon = +data.startTime;
+    assert.deepEqual(await getEventStats(guild, user, "Event Host", now, website),
+      { attended: 1, minutes: 240, attendanceRank: 1, favourite: "GAMING", recentStarts: [early], hosting: { hosted: 1, guests: 0, uniqueGuests: 0 } });
+    assert.deepEqual(await getEventStats(guild, user, "Admin", later, website),
+      { attended: 3, minutes: 600, attendanceRank: 1, favourite: "GAMING", recentStarts: [afternoon, early, early], hosting: { hosted: 3, guests: 2, uniqueGuests: 1 } });
+    assert.deepEqual(await getEventStats(guild, cohost, "Member", later, website),
+      { attended: 2, minutes: 360, attendanceRank: 2, favourite: "GAMING", recentStarts: [afternoon, early], hosting: null });
+    assert.deepEqual(await getEventStats(guild, otherUser, "Community Guide", later, website),
+      { attended: 0, minutes: 0, attendanceRank: null, favourite: null, recentStarts: [], hosting: { hosted: 0, guests: 0, uniqueGuests: 0 } });
     assert.deepEqual((await getCalendarEvents(guild, now, cohost)).map(e => e.participation), ["signup", "cohost"]);
     await admin.eventSignUps.deleteMany({ where: { eventId: first.id, userId: cohost } });
     assert.deepEqual(await getCalendarEvents(guild, now, otherUser), []);

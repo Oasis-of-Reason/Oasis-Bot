@@ -4,6 +4,32 @@ import { ChannelType, type GuildMember, type AnyThreadChannel } from "discord.js
 import { eventPoster } from "../apps/bot/src/helpers/eventPoster";
 import { prisma } from "@oasis/database";
 import { browseEvents } from "../apps/bot/src/helpers/browseEvents";
+import { changeAttendance, eventDetails } from "../apps/bot/src/helpers/attendance";
+
+test("expired events allow details with thread access but never attendance changes", async t => {
+  let visible = true;
+  const member = {
+    id: "guest", guild: { id: "guild", members: { cache: new Map([["host", { displayName: "Host" }]]) },
+      channels: { fetch: async () => ({
+        type: ChannelType.PublicThread, guildId: "guild", parentId: "channel",
+        permissionsFor: () => ({ has: () => visible }),
+      }) },
+    },
+  } as unknown as GuildMember;
+  const original = prisma.event.findFirst;
+  Object.assign(prisma.event, { findFirst: async () => ({
+    id: 1, guildId: "guild", publishedThreadId: "thread", publishedChannelId: "channel",
+    startTime: new Date(0), lengthMinutes: 60, title: "Past event", hostId: "host",
+    cohosts: [], signups: [], imageUrl: null, platforms: null,
+  }) });
+  t.after(() => { prisma.event.findFirst = original; });
+  assert.equal((await eventDetails(member, 1)).title, "Past event");
+  for (const join of [true, false]) {
+    await assert.rejects(changeAttendance(member, 1, join), /no longer available/);
+  }
+  visible = false;
+  await assert.rejects(eventDetails(member, 1), /no longer available/);
+});
 
 test("expired posters use a matching refreshed attachment and reuse the lookup", async t => {
   const path = "https://cdn.discordapp.com/attachments/123/456/poster.png";

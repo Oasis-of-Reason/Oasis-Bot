@@ -88,9 +88,9 @@ function EventCard({ event, zone, now, refresh }: {
       <span className="browse-count"><Users size={16}/>{event.signupCount}{event.capacity > 0 ? " / " + event.capacity + " places" : " signed up"}</span>
       {event.url && <a className="button button-ghost browse-discord" href={event.url} target="_blank" rel="noopener noreferrer"
         aria-label={"Open " + event.title + " in Discord"} title="Open in Discord"><DiscordIcon size={20}/></a>}
-      {active && event.accessible && <>
+      {event.accessible && <>
         <button className="button button-ghost" aria-haspopup="dialog" disabled={busy} onClick={() => { setNotice(""); setError(""); setOpened(true); }}>View details</button>
-        {!hosting && <button className={"button " + (joined ? "event-withdraw" : full ? "button-primary" : "event-signup")} disabled={busy} onClick={respond}>
+        {active && !hosting && <button className={"button " + (joined ? "event-withdraw" : full ? "button-primary" : "event-signup")} disabled={busy} onClick={respond}>
           {busy ? "Saving…" : joined ? "Sign off" : full ? "Join waiting list" : "Sign up"}
         </button>}
       </>}

@@ -39,17 +39,20 @@ export function CalendarView({ personal = false }: { personal?: boolean }) {
   let previousWeek = "";
   return <>
     {selected && <EventDialog key={selected.id} event={selected} zone={zone} close={() => setSelected(null)} refresh={refresh}/>}
-    <div className="page-heading"><div>{personal ? <h2 className="my-events">My Signups</h2> : <h1>Calendar</h1>}</div></div>
-    <div className="calendar-toolbar"><div className="filter-tabs" role="group" aria-label="Filter events">{filters.map(item => <button key={item} className={filter === item ? "filter-tab selected" : "filter-tab"} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}</div><div className="calendar-tools"><span className="timezone"><Clock3 size={14}/>{zone.replaceAll("_", " ")}</span></div></div>
+    {!personal && <div className="page-heading"><div><h1>Calendar</h1></div></div>}
+    <div className="calendar-toolbar agenda-toolbar">
+      <div className="filter-tabs" role="group" aria-label="Filter events">
+        {filters.map(item => <button key={item} className={filter === item ? "filter-tab selected" : "filter-tab"} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}
+      </div>
+      {data && now && <div className="event-count">
+        <button className="icon-button" disabled={loading} onClick={() => void refresh()} title="Refresh calendar" aria-label="Refresh calendar"><RefreshCw size={16} className={loading ? "spinning" : ""}/></button>
+        <span>{visible.length} {visible.length === 1 ? "event" : "events"}</span>
+      </div>}
+      <div className="calendar-tools"><span className="timezone"><Clock3 size={14}/>{zone.replaceAll("_", " ")}</span></div>
+    </div>
     {error && <div className="data-error" role="alert">{error}<button onClick={() => void refresh()}>Try again</button></div>}
     {loading && !data && <div className="calendar-loading" role="status"><span className="skeleton"/><span className="skeleton"/><span className="skeleton"/><p>Loading events…</p></div>}
     {data && now && <>
-      <div className="agenda-summary">
-        <div className="event-count">
-          <button className="icon-button" disabled={loading} onClick={() => void refresh()} title="Refresh calendar" aria-label="Refresh calendar"><RefreshCw size={16} className={loading ? "spinning" : ""}/></button>
-          <span>{visible.length} {visible.length === 1 ? "event" : "events"}</span>
-        </div>
-      </div>
       {ongoing.length > 0 && <section className="day-section"><h2 className="day-label"><span className="live-label"><i/>Happening now</span></h2><div className="event-list">{ongoing.map(event => <EventRow open={setSelected} key={event.id} event={event} now={now} zone={zone}/>)}</div></section>}
       {[...groups].map(([key, events]) => {
         const date = new Date(`${key}T12:00:00Z`); const monday = new Date(date); monday.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);

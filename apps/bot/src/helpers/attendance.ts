@@ -18,7 +18,7 @@ async function accessibleEvent(member: GuildMember, id: number) {
       cohosts: { orderBy: { id: "asc" } },
     },
   });
-  if (!event?.publishedThreadId || !isActiveEvent(event)) throw unavailable();
+  if (!event?.publishedThreadId) throw unavailable();
   const thread = await visibleThread(member, event);
   return { event, thread };
 }
@@ -70,6 +70,7 @@ export async function changeAttendance(member: GuildMember, id: number, join: bo
   const task = (async () => {
     await previous?.catch(() => undefined);
     const { event, thread } = await accessibleEvent(member, id);
+    if (!isActiveEvent(event)) throw unavailable();
     const userId = member.id;
     if (event.hostId === userId || event.cohosts.some(c => c.userId === userId)) {
       throw new EventError(409, "You’re hosting this event and don’t need to sign up.");
