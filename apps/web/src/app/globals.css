@@ -259,7 +259,10 @@ body:has(.event-sheet[open]){overflow:hidden}
 .event-body time{color:var(--mint);font-weight:500}
 .event-zone,.event-body dt{color:var(--muted);font-size:.82rem}
 .event-poster{max-width:100%;max-height:32vh;border-radius:.6rem;margin-top:1rem}
-.event-description{white-space:pre-wrap;margin-top:1rem}
+.event-description{white-space:pre-wrap;margin-top:1rem;overflow-wrap:anywhere}
+.event-description small{font-size:.82em;color:var(--muted)}
+.event-description a{color:var(--lavender);text-decoration:underline;text-underline-offset:.16em}
+.event-description a:hover{color:var(--text)}
 .event-body dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.75rem;margin:1rem 0;border-block:1px solid var(--border);padding:1rem 0}
 .event-body dd{margin:0}
 .event-body h3{font-weight:500;font-size:.9rem;color:var(--lavender);margin:.8rem 0 .2rem}

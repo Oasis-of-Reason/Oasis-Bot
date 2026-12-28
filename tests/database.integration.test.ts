@@ -142,6 +142,23 @@ test("database integration: guild isolation, published visibility, cookies and l
     assert.equal(await getCookieBalance(guild, otherUser), -2, "Muted attendee earns one cookie");
     assert.equal(await getCookieBalance(guild, third), 1, "Closed DMs do not change the reward");
     assert.equal(await awardEventCookies(live, third), 0, "Duplicate claims do not pay again");
+    const { hostedPage } = await import("../apps/web/src/lib/hosted-page");
+    const scope = { guildId: guild, hostId: third };
+    const page = (number: number, focus?: number) => hostedPage(scope, true, number, focus, website);
+    assert.deepEqual(await page(1), { page: 1, total: 0, ids: [] });
+    const past = await admin.event.create({ data: { ...data, ...scope, startTime: new Date(0) } });
+    await admin.event.createMany({ data: Array.from({ length: 40 }, () =>
+      ({ ...data, ...scope, startTime: new Date(Date.now() + 86400000) })) });
+    await admin.event.create({ data: { ...data, ...scope, published: false } });
+    const a = await page(0), b = await page(2), c = await page(999);
+    assert.equal(a.ids.length, 20);
+    assert.equal(b.ids.length, 20);
+    assert.equal(new Set([...a.ids, ...b.ids]).size, 40);
+    assert.deepEqual(c, { page: 3, total: 41, ids: [past.id] });
+    assert.deepEqual(await page(1, past.id), c);
+    assert.equal((await hostedPage(scope, false, 1, undefined, website)).total, 1);
+    await admin.event.delete({ where: { id: past.id } });
+    assert.equal((await page(3)).page, 2);
   } finally {
     await admin.event.deleteMany({ where: { guildId: { in: [guild, otherGuild] } } });
     await admin.user.deleteMany({ where: { id: { in: [user, otherUser, "920000000000000003"] } } });

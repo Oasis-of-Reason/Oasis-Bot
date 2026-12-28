@@ -21,7 +21,9 @@ function Identity({ person }: { person: Cohost }) {
   </span>;
 }
 
-export function CohostPicker({ initial, busy }: { initial?: { id: number; updatedAt: string }; busy: boolean }) {
+export function CohostPicker({ initial, busy, onSelection }: {
+  initial?: { id: number; updatedAt: string }; busy: boolean; onSelection?: (names: string[]) => void;
+}) {
   const [people, setPeople] = useState<Cohost[] | null>(initial ? null : []);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Cohost[]>([]);
@@ -30,6 +32,12 @@ export function CohostPicker({ initial, busy }: { initial?: { id: number; update
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [changed, setChanged] = useState(false);
+
+  function select(next: Cohost[]) {
+    setPeople(next);
+    setChanged(true);
+    onSelection?.(next.map(person => person.name));
+  }
 
   useEffect(() => {
     if (!initial) return;
@@ -65,8 +73,7 @@ export function CohostPicker({ initial, busy }: { initial?: { id: number; update
       {people.length > 0 && <ul className="cohost-list">{people.map(person =>
         <li key={person.id}><Identity person={person}/>
           <button type="button" className="button button-ghost" aria-label={"Remove " + person.name} onClick={() => {
-            setPeople(people.filter(other => other.id !== person.id));
-            setChanged(true);
+            select(people.filter(other => other.id !== person.id));
           }}><X size={15}/> Remove</button>
         </li>)}</ul>}
       {people.length < maxCohosts && <>
@@ -85,7 +92,7 @@ export function CohostPicker({ initial, busy }: { initial?: { id: number; update
           const reason = person.id === hostId ? "Host" : people.some(p => p.id === person.id) ? "Already added" : "";
           return <li key={person.id}><Identity person={person}/>
             {reason ? <small>{reason}</small> : <button type="button" className="button button-ghost" onClick={() => {
-              setPeople([...people, person]); setChanged(true); setResults([]); setQuery("");
+              select([...people, person]); setResults([]); setQuery("");
             }}><UserPlus size={16}/> Add</button>}
           </li>;
         })}</ul>}

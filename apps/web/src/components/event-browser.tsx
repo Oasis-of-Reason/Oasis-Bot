@@ -4,8 +4,9 @@ import { AvatarRank } from "./avatar-rank";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Clock3, RefreshCw, Users } from "lucide-react";
-import { eventFilters, eventsPerPage, isActiveEvent, isEventOngoing, type BrowseEvent, type EventPage } from "@oasis/shared";
+import { Clock3, RefreshCw, Users } from "lucide-react";
+import { eventFilters, isActiveEvent, isEventOngoing, type BrowseEvent, type EventPage } from "@oasis/shared";
+import { EventPages } from "./event-pages";
 import { useCommunityData } from "./use-community-data";
 import { DiscordIcon, VRChatIcon } from "./brand";
 import { categories, participationLabels } from "./event-categories";
@@ -18,13 +19,7 @@ function browseUrl(filter: string, upcoming: boolean, page = 1) {
 }
 
 function Pagination({ page, total, filter, upcoming }: { upcoming: boolean; page: number; total: number; filter: string }) {
-  const pages = Math.ceil(total / eventsPerPage);
-  if (pages < 2) return null;
-  return <nav className="browse-pages" aria-label="Event pages">
-    {page > 1 && <Link href={browseUrl(filter, upcoming, page - 1)} rel="prev"><ChevronLeft size={15}/>Previous</Link>}
-    <span>Page {page} of {pages}</span>
-    {page < pages && <Link href={browseUrl(filter, upcoming, page + 1)} rel="next">Next<ChevronRight size={15}/></Link>}
-  </nav>;
+  return <EventPages page={page} total={total} href={p => browseUrl(filter, upcoming, p)}/>;
 }
 
 function EventCard({ event, zone, now, refresh }: {

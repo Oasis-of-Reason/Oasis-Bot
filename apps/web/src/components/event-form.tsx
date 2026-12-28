@@ -1,7 +1,8 @@
 "use client";
 import { AvatarRank } from "./avatar-rank";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CalendarDays, Clock3, ExternalLink, ImagePlus, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Clock3, ExternalLink, Eye, ImagePlus, SlidersHorizontal } from "lucide-react";
+import { EventSheet, EventContent } from "./event-details";
 import { avatarRanks, categories, dayKey, instances, parseDraft, posterLimit } from "@oasis/shared";
 import type { getEditableEvent } from "@/lib/host-events";
 import { DiscordIcon } from "./brand";
@@ -16,7 +17,30 @@ function display(date: Date) {
   return date.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 }
 
-export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof getEditableEvent>> }) {
+function PosterPreview({ file }: { file: File }) {
+  const [src, setSrc] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (file.size > posterLimit || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      setFailed(true);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setSrc(String(reader.result));
+    reader.onerror = () => setFailed(true);
+    reader.readAsDataURL(file);
+    return () => reader.abort();
+  }, [file]);
+  if (failed) return <p role="alert">Unable to preview poster. Choose a PNG, JPEG, WebP or GIF up to 8 MB.</p>;
+  return src ? <img className="event-poster" src={src} alt="Event poster" onError={() => setFailed(true)}/> : null;
+}
+
+export function EventForm({ initial, host }: { initial?: Awaited<ReturnType<typeof getEditableEvent>>; host?: string }) {
+  const [preview, setPreview] = useState<FormData | null>(null);
+  const [cohosts, setCohosts] = useState<string[]>([]);
+  const poster = preview?.get("poster");
+  const capacity = preview?.get("capacityCap");
+  const closePreview = () => setPreview(null);
   const [zone, setZone] = useState("");
   const [type, setType] = useState<string>(initial?.type ?? "");
   const [rank, setRank] = useState(initial?.requirements || "verypoor");
@@ -44,7 +68,7 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
   const end = start && Number(length) > 0 && Number(length) <= 43200 ? new Date(+start + Number(length) * 60000) : null;
 
   const unchangedTime = initial && start && Math.floor(+start / 60000) === Math.floor(Date.parse(initial.startTime) / 60000);
-  const back = initial?.published ? "/events/myevents#published" : "/events/myevents";
+  const back = initial?.published ? "/events/myevents?tab=published" : "/events/myevents";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,10 +163,25 @@ export function EventForm({ initial }: { initial?: Awaited<ReturnType<typeof get
         <legend><ImagePlus size={19}/> Poster <small>Optional</small></legend>
         <label>Upload an image<input name="poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>PNG, JPEG, WebP or GIF up to 8 MB.{initial && " Leave blank to keep the current poster."}</small></label>
       </fieldset>
-      <CohostPicker initial={initial} busy={busy}/>
+      <CohostPicker initial={initial} busy={busy} onSelection={initial ? undefined : setCohosts}/>
       {error && <p className="data-error" role="alert">{error}</p>}
       <div className="draft-actions"><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Saving…" : initial ? (initial.published ? "Update published event" : "Save draft") : "Create draft"}</button>
+        {!initial && <button type="button" className="button button-ghost" disabled={busy} aria-haspopup="dialog"
+          onClick={event => setPreview(new FormData(event.currentTarget.form!))}><Eye size={17}/>Preview</button>}
         {!busy && <a className="button button-ghost" href={initial ? back : "/dashboard"}>Cancel</a>}</div>
     </form>
+    {preview && <EventSheet preview zone={zone} close={closePreview} current={{
+      title: String(preview.get("title")).trim() || "Untitled event", type, subtype: String(preview.get("subtype")),
+      startTime: start?.toISOString() ?? "", lengthMinutes: Number(length) || null,
+    }} footer={<div className="draft-actions"><button type="button" className="button button-ghost" onClick={closePreview}>Back to editing</button></div>}>
+      {poster instanceof File && poster.size > 0 && <PosterPreview file={poster}/>}
+      <EventContent data={{
+        type, description, host: host || "You", cohosts, activity: String(preview.get("activity")).trim(),
+        scope: preview.get("scope")?.toString() ?? null, platforms: preview.getAll("platforms").map(String),
+        requirements: type === "VRCHAT" ? avatarRanks[rank as keyof typeof avatarRanks] : null,
+        community: null, communityLink: null,
+      }}/>
+      {capacity && <h3>Capacity · {Number(capacity) || "Unlimited"}</h3>}
+    </EventSheet>}
   </>;
 }

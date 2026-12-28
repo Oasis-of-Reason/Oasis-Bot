@@ -4,6 +4,7 @@ import { prisma } from "@oasis/database";
 import { canHost, parsePlatforms } from "@oasis/shared";
 import { requireSession } from "./session";
 import { getConfig } from "./config";
+import { hostedPage } from "./hosted-page";
 
 export async function hostScope() {
   const user = await requireSession();
@@ -11,15 +12,20 @@ export async function hostScope() {
   return { hostId: user.userId, guildId: getConfig().guildId };
 }
 
-export async function getHostedEvents() {
-  const where = await hostScope();
+export async function getHostedEvents(published: boolean, requested: number, focusId?: number) {
+  const scope = await hostScope();
+  const where = { ...scope, published };
+  const [{ page, ids, total }, otherCount] = await Promise.all([
+    hostedPage(scope, published, requested, focusId),
+    prisma.event.count({ where: { ...scope, published: !published } }),
+  ]);
   const rows = await prisma.event.findMany({
-    where, orderBy: [{ startTime: "asc" }, { id: "asc" }],
+    where: { ...where, id: { in: ids } }, take: ids.length,
     select: { id: true, title: true, type: true, subtype: true, startTime: true, lengthMinutes: true,
       published: true, updatedAt: true, draftThreadId: true, publishedThreadId: true, capacityCap: true,
       _count: { select: { signups: true } } },
   });
-  return rows.map(row => {
+  const events = rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => {
     const thread = row.published ? row.publishedThreadId : row.draftThreadId;
     return { id: row.id, title: row.title, type: row.type, subtype: row.subtype,
       startTime: row.startTime.toISOString(), lengthMinutes: row.lengthMinutes,
@@ -27,6 +33,7 @@ export async function getHostedEvents() {
       capacity: row.capacityCap, signups: row._count.signups,
       url: thread ? "https://discord.com/channels/" + where.guildId + "/" + thread : null };
   });
+  return { events, page, published, total, otherCount };
 }
 
 export async function getEditableEvent(id: number) {

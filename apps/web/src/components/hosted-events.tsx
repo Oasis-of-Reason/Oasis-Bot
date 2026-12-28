@@ -1,5 +1,6 @@
 "use client";
 import { LastUpdated } from "./last-updated";
+import { EventPages } from "./event-pages";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, Clock3, Copy, ExternalLink, Pencil, RefreshCw, Send, Trash2 } from "lucide-react";
@@ -8,7 +9,8 @@ import { localStarts } from "@/lib/local-time";
 import { categories } from "@oasis/shared";
 import type { getHostedEvents } from "@/lib/host-events";
 
-type HostedEvent = Awaited<ReturnType<typeof getHostedEvents>>[number];
+type HostedPage = Awaited<ReturnType<typeof getHostedEvents>>;
+type HostedEvent = HostedPage["events"][number];
 
 function when(event: HostedEvent, zone: string) {
   return new Date(event.startTime).toLocaleString(undefined, { timeZone: zone,
@@ -19,7 +21,10 @@ type Action = "publish" | "duplicate" | "delete";
 const verbs = { publish: "Publish", duplicate: "Duplicate", delete: "Delete" };
 const progress = { publish: "Publishing…", duplicate: "Duplicating…", delete: "Deleting…" };
 
-export function HostedEvents({ events, allowDelete, updatedAt }: { events: HostedEvent[]; updatedAt: string; allowDelete: boolean }) {
+export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPage; updatedAt: string; allowDelete: boolean }) {
+  const { events, published, total, otherCount, page } = data;
+  const tab = published ? "Published" : "Drafts";
+  const pageUrl = (p: number) => "/events/myevents?tab=" + tab.toLowerCase() + "&page=" + p;
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const [action, setAction] = useState<Action>("publish");
@@ -30,7 +35,6 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
   const [now, setNow] = useState(0);
   const [zone, setZone] = useState("");
   const [publishedId, setPublishedId] = useState(0);
-  const [tab, setTab] = useState("Drafts");
   const [selected, setSelected] = useState<HostedEvent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,15 +51,13 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
     if (Number.isSafeInteger(removed) && removed > 0 && !events.some(e => e.id === removed)) {
       setNotice("Deleted event #" + removed + "." + (params.has("warning") ? " Some Discord items could not be removed or refreshed. Check Discord." : ""));
     }
-    if (location.hash === "#published") setTab("Published");
+    if (!published && !params.has("tab") && location.hash === "#published") {
+      router.replace("/events/myevents?tab=published");
+    }
     const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
-  }, [events]);
-  const drafts = events.filter(e => !e.published);
-  const published = events.filter(e => e.published);
+  }, [events, published, router]);
   const ended = (e: HostedEvent) => Date.parse(e.startTime) + (e.lengthMinutes || 0) * 60000 <= now;
-  const ordered = (rows: HostedEvent[]) => [...rows.filter(e => !ended(e)), ...rows.filter(ended).reverse()];
-  const rows = ordered(tab === "Drafts" ? drafts : published);
 
   function open(event: HostedEvent, operation: Action) {
     requestId.current = crypto.randomUUID();
@@ -88,8 +90,8 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
       const result = await response.json();
       if (!response.ok) { setError(result.error || "Refresh My Events before retrying."); return; }
       if (action === "duplicate") window.location.replace("/events/myevents?copy=" + result.id + "#drafts");
-      else if (action === "delete") window.location.replace("/events/myevents?deleted=" + selected.id +
-        (result.cleanupFailed?.length ? "&warning=1" : "") + (selected.published ? "#published" : "#drafts"));
+      else if (action === "delete") window.location.replace(pageUrl(page) + "&deleted=" + selected.id +
+        (result.cleanupFailed?.length ? "&warning=1" : ""));
       else window.location.replace("/events/myevents?published=" + selected.id + "#published");
     } catch { setError("Couldn’t confirm the change. Check My Events and Discord before retrying."); }
     finally { setBusy(false); }
@@ -100,7 +102,7 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
       <a className="button button-primary" href="/events/new"><CalendarPlus size={17}/>Create New Event</a>
     </div>
     {notice && <p role="status" className="notice">{notice}</p>}
-    {publishedId > 0 && published.some(e => e.id === publishedId) && <p role="status" className="notice">Event #{publishedId} published.</p>}
+    {publishedId > 0 && published && events.some(e => e.id === publishedId) && <p role="status" className="notice">Event #{publishedId} published.</p>}
     <div className="calendar-toolbar">
       <div className="hosted-controls">
         <button type="button" className="icon-button" title="Refresh My Events" aria-label="Refresh My Events"
@@ -108,18 +110,19 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
           <RefreshCw size={16} className={refreshing ? "spinning" : ""}/>
         </button>
         <div className="filter-tabs" role="group" aria-label="Event status">
-          {[["Drafts", drafts.length], ["Published", published.length]].map(([label, count]) =>
+          {["Drafts", "Published"].map(label =>
             <button key={label} className={tab === label ? "filter-tab selected" : "filter-tab"} aria-pressed={tab === label}
-              onClick={() => { setNotice(""); setTab(String(label)); setPublishedId(0); history.replaceState(null, "", label === "Published" ? "/events/myevents#published" : "/events/myevents#drafts"); }}>
-              {label} ({count})
+              onClick={() => router.push("/events/myevents?tab=" + label.toLowerCase())}>
+              {label} ({tab === label ? total : otherCount})
             </button>)}
         </div>
       </div>
       <span className="timezone"><Clock3 size={14}/>{zone.replaceAll("_", " ")}</span>
     </div>
-    {!rows.length && <div className="empty-state"><h2>{tab === "Drafts" ? "No drafts" : "No published events"}</h2>
+    <EventPages page={page} total={total} href={pageUrl}/>
+    {!events.length && <div className="empty-state"><h2>{tab === "Drafts" ? "No drafts" : "No published events"}</h2>
       <p>{tab === "Drafts" ? "Drafts you create here or in Discord will appear here." : "Your events will appear here once you publish them."}</p></div>}
-    <div className="hosted-list">{rows.map(event => {
+    <div className="hosted-list">{events.map(event => {
       const expired = Date.parse(event.startTime) <= now;
       return <article className="hosted-event" key={event.id}>
         <div>
@@ -140,6 +143,7 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
         </div>
       </article>;
     })}</div>
+    <EventPages page={page} total={total} href={pageUrl}/>
     <LastUpdated updatedAt={updatedAt} zone={zone}/>
     <dialog className="publish-dialog" ref={dialog} aria-labelledby="event-action-title"
       onClose={() => setSelected(null)} onCancel={e => { if (busy) e.preventDefault(); }}>
@@ -162,7 +166,7 @@ export function HostedEvents({ events, allowDelete, updatedAt }: { events: Hoste
         {error && <p role="alert">{error}</p>}
         <div className="draft-actions">
           <button type="button" className="button button-ghost" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
-          {error && action !== "duplicate" ? <a className="button button-primary" href="/events/myevents">Refresh My Events</a> :
+          {error && action !== "duplicate" ? <a className="button button-primary" href={pageUrl(page)}>Refresh My Events</a> :
             <button type="submit" className={action === "delete" ? "button confirm-delete" : "button button-primary"} disabled={busy}>
               {busy ? progress[action] : action === "duplicate" ? "Create draft" : action === "delete" ? "Delete permanently" : "Publish event"}
             </button>}
