@@ -20,6 +20,7 @@ function Jackpot() {
 
 export function PremiumButton({ expires, balance }: { expires: number; balance: number }) {
   const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [party, setParty] = useState(false);
   const [message, setMessage] = useState("");
@@ -27,16 +28,22 @@ export function PremiumButton({ expires, balance }: { expires: number; balance: 
 
   async function buy() {
     if (busy || party) return;
-    setBusy(true);
     setMessage("");
-    setParty(true);
-    setTimeout(() => setParty(false), 2700);
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
+    setBusy(true);
     try {
       const response = await fetch("/api/premium", {
         method: "POST", headers: { "x-premium-expiry": String(expires) },
       });
       const result = await response.json();
-      setMessage(response.ok ? "VIP activated! " + result.balance + " cookies remaining." : result.error);
+      if (!response.ok) return setMessage(result.error);
+      setParty(true);
+      setTimeout(() => setParty(false), 2700);
+      setMessage("VIP activated! " + result.balance + " cookies remaining.");
     } catch {
       setMessage("Couldn’t confirm your purchase. Refresh to check your subscription.");
     } finally {
@@ -48,10 +55,14 @@ export function PremiumButton({ expires, balance }: { expires: number; balance: 
   return <section className="premium-stage" data-subscribed={active} aria-label="Oasis Premium">
     {party && <Jackpot/>}
     <button type="button" className={"premium-button" + (party ? " celebrating" : "")}
-      onClick={buy} disabled={busy || party}>
+      onClick={buy} disabled={busy || party} onBlur={() => setConfirming(false)}
+      onKeyDown={event => {
+        if (event.key === "Escape") setConfirming(false);
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      }}>
       <span className="premium-crest"><Crown size={52} fill="currentColor"/></span>
-      <span>{active ? "Extend" : "Subscribe to"}</span>
-      <strong>Oasis Premium</strong>
+      <span>{confirming ? "Oasis Premium" : active ? "Extend" : "Subscribe to"}</span>
+      <strong aria-live="polite">{confirming ? "Are you sure?" : "Oasis Premium"}</strong>
       <span className="premium-price"><span aria-hidden="true">🍪</span> {premiumCost} cookies for one month</span>
     </button>
     <div className="premium-status" role="status">
