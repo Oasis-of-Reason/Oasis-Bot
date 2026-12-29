@@ -26,13 +26,6 @@ async function MyStats() {
     prisma.cookiesUser.aggregate({ where: { guildId, cookies: { gt: 0 } }, _sum: { cookies: true } }),
   ]);
   return <section aria-label="My stats">
-    <h2 className="stats-heading">Cookies</h2>
-    <dl className="dashboard-stats">
-      <Stat icon={Cookie} label="Cookie balance" value={balance}/>
-      <Stat icon={Trophy} label="Cookie rank" value={rank === null ? "Unranked" : "#" + rank.toLocaleString("en-GB")}/>
-      <Stat icon={ChartPie} label="Share of community cookies" value={cookieShare(balance, community._sum.cookies ?? 0)}/>
-      <Stat icon={Dices} label="Most cookies lost in one gamble" value={record?.mostCookiesLost ?? 0}/>
-    </dl>
     <h2 className="stats-heading">Events</h2>
     <MonthlyAttendance starts={starts}>
       <Stat icon={CalendarCheck} label="Events attended" value={attended}/>
@@ -40,6 +33,13 @@ async function MyStats() {
       <Stat icon={Clock3} label="Total hours attended" value={duration(minutes)}/>
       <Stat icon={Star} label="Favourite event category" value={favourite ? categories[favourite]?.label ?? favourite : "—"}/>
     </MonthlyAttendance>
+    <h2 className="stats-heading">Cookies</h2>
+    <dl className="dashboard-stats">
+      <Stat icon={Cookie} label="Cookie balance" value={balance}/>
+      <Stat icon={Trophy} label="Cookie rank" value={rank === null ? "Unranked" : "#" + rank.toLocaleString("en-GB")}/>
+      <Stat icon={ChartPie} label="Share of community cookies" value={cookieShare(balance, community._sum.cookies ?? 0)}/>
+      <Stat icon={Dices} label="Most cookies lost in one gamble" value={record?.mostCookiesLost ?? 0}/>
+    </dl>
     {hosting && <>
       <h2 className="stats-heading">Hosting</h2>
       <dl className="dashboard-stats">

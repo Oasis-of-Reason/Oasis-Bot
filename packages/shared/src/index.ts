@@ -97,3 +97,5 @@ export interface EventPage {
   page: number;
   updatedAt: string;
 }
+
+export const premiumCost = 50;

@@ -356,3 +356,6 @@ body:has(.event-sheet[open]){overflow:hidden}
 .vr-platform{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}
 .platform-list{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
 .event-form .platform-options label{flex-wrap:nowrap}
+
+.avatar{position:relative}
+.premium-crown{position:absolute;top:-7px;right:-4px;transform:rotate(20deg);color:#ffd369;filter:drop-shadow(0 1px 1px #321939) drop-shadow(0 0 2px #171022)}

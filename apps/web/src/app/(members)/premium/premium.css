@@ -1,0 +1,41 @@
+.landing-content:has(.premium-stage){display:grid;align-items:center}
+.landing-content:has(.premium-stage[data-subscribed="true"]){
+  background:
+    radial-gradient(ellipse at center,#11132adb 0%,#11132a91 48%,#11132a33 100%),
+    linear-gradient(125deg,#b92762,#c45433,#bc902b,#16885a,#137db0,#4138b1,#9223a6);
+}
+.landing-content:has(.premium-stage[data-subscribed="true"]) .premium-status{color:white;text-shadow:0 1px 4px #101022}
+.member-main:has(.premium-stage){padding-block:5.5rem}
+.premium-stage{position:relative;text-align:center}
+.premium-button{
+  width:min(100%,27rem);padding:2rem .75rem;
+  display:inline-flex;align-items:center;flex-direction:column;gap:.4rem;
+  border-radius:1.25rem;border:2px solid #ffdf93;background:#7336bd;
+  font-weight:700;color:white;line-height:1.2;transition:transform .2s;
+}
+.premium-button:hover{transform:translateY(-2px)}
+.premium-button:disabled{opacity:1}
+.premium-button strong{font-size:clamp(1.6rem,6vw,3rem);letter-spacing:-.055em}
+.premium-crest,.premium-price{display:flex;align-items:center;gap:.65rem;color:#ffdf8a}
+.premium-crest{margin-bottom:.4rem}
+.premium-price{margin-top:.75rem;font-size:.95rem}
+.premium-status{position:absolute;top:calc(100% + 1.55rem);width:100%;font-size:.9rem;color:var(--lavender)}
+.jackpot{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.jackpot span{position:absolute;left:50%;top:50%;font-size:clamp(2rem,5vw,5rem);opacity:0;animation:cookie-cannon 1.9s ease-out forwards}
+.celebrating{animation:premium-boogie .8s ease-in-out 3}
+@keyframes premium-boogie{
+  0%,100%{transform:scale(1);filter:hue-rotate(0deg)}
+  20%{transform:scale(.85) rotate(-7deg)}
+  45%{transform:scale(1.1) rotate(5deg);filter:hue-rotate(160deg)}
+  75%{transform:scale(.98) rotate(-3deg);filter:hue-rotate(310deg)}
+}
+@keyframes cookie-cannon{
+  0%{transform:translate(-50%,-50%) scale(.1);opacity:0}
+  10%,65%{opacity:1}
+  100%{transform:translate(var(--x),var(--y)) rotate(var(--spin)) scale(1.3);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .jackpot{display:none}
+  .premium-button,.premium-button:hover{transition:none;animation:none;transform:none}
+  .premium-button.celebrating{box-shadow:0 0 2rem #ffd95e}
+}

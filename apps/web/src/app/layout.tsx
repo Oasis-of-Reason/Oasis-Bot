@@ -1,3 +1,4 @@
+import { premiumAccount } from "@/lib/premium";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Brand } from "@/components/brand";
@@ -14,7 +15,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <a className="skip-link" href="#main">Skip to content</a>
     <div className="landing">
       {identity
-        ? <MemberHeader name={identity.displayName} role={identity.role} avatar={identity.avatarUrl}/>
+        ? <MemberHeader expires={(await premiumAccount(identity.userId)).expires} name={identity.displayName} role={identity.role} avatar={identity.avatarUrl}/>
         : <header className="site-header"><div className="landing-header">
             <Brand/>
             <nav aria-label="Main navigation">

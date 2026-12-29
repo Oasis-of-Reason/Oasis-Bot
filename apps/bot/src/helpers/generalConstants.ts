@@ -12,7 +12,7 @@ const discordArtRoleId = `1438102730546876457`;
 const discordWellnessId = `1438102680412360764`;
 const cookieUpdatesRole = `1439614599514292316`;
 
-export const oasisPremiumId = `1445880182274785380`;
+export const oasisPremiumId = process.env.ROLE_PREMIUM_ID || `1445880182274785380`;
 
 export const allowedPingRolesEvents = [
 	vrcGamingRoleId,

@@ -2,9 +2,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CalendarDays, Tickets, Cookie, Settings, BookOpen, ChevronDown, CalendarPlus, List, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Tickets, Crown, Cookie, Settings, BookOpen, ChevronDown, CalendarPlus, List, LogOut } from "lucide-react";
 import { Brand } from "./brand";
 import { canHost, type CommunityRole } from "@oasis/shared";
+import { usePremium } from "./use-premium";
+
+function PremiumCrown({ expires }: { expires: number }) {
+  return usePremium(expires) ? <Crown className="premium-crown" size={18} fill="currentColor" role="img" aria-label="Oasis Premium"/> : null;
+}
 
 function NavMenu({ id, active, label, children }: { id: string; active: boolean; label: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -31,15 +36,16 @@ function NavMenu({ id, active, label, children }: { id: string; active: boolean;
   </div>;
 }
 
-export function MemberHeader({ name, role, avatar }: { name: string; role: CommunityRole; avatar: string | null }) {
+export function MemberHeader({ name, role, avatar, expires }: { expires: number; name: string; role: CommunityRole; avatar: string | null }) {
   const pathname = usePathname();
   return <header className="member-header"><div className="member-header-inner"><Brand/>
     <nav aria-label="Main navigation">
       <Link href="/dashboard" className={pathname === "/dashboard" ? "nav-link active" : "nav-link"} aria-current={pathname === "/dashboard" ? "page" : undefined}><LayoutDashboard size={18}/> Dashboard</Link>
       <Link href="/calendar" className={pathname === "/calendar" ? "nav-link active" : "nav-link"} aria-current={pathname === "/calendar" ? "page" : undefined}><CalendarDays size={18}/> Calendar</Link>
       <Link href="/events" className={pathname === "/events" ? "nav-link active" : "nav-link"} aria-current={pathname === "/events" ? "page" : undefined}><Tickets size={18}/> Events</Link>
-      <NavMenu id="extra-links" active={pathname === "/cookies"} label={<><Cookie size={18}/> Extra</>}>
+      <NavMenu id="extra-links" active={pathname === "/cookies" || pathname === "/premium"} label={<><Cookie size={18}/> Extra</>}>
         <Link href="/cookies" aria-current={pathname === "/cookies" ? "page" : undefined}><Cookie size={16}/> My cookies</Link>
+        <Link href="/premium" aria-current={pathname === "/premium" ? "page" : undefined}><Crown size={16}/> Oasis Premium</Link>
       </NavMenu>
       {canHost(role) && (
         <NavMenu id="hosting-links" active={pathname.startsWith("/events/")} label={<><BookOpen size={18}/> Event Hosting</>}>
@@ -50,6 +56,6 @@ export function MemberHeader({ name, role, avatar }: { name: string; role: Commu
       )}
       <Link href="/settings" className={pathname === "/settings" ? "nav-link active" : "nav-link"} aria-current={pathname === "/settings" ? "page" : undefined}><Settings size={18}/> Settings</Link>
     </nav>
-    <div className="account"><span className="avatar">{avatar ? <img src={avatar} alt="" width="38" height="38" referrerPolicy="no-referrer"/> : name.slice(0, 1).toUpperCase()}</span><div className="account-copy"><span className="account-name">{name}</span><span className="role-label">{role}</span></div><form action="/auth/logout" method="post"><button className="icon-button" aria-label="Log out" title="Log out"><LogOut size={17}/></button></form></div>
+    <div className="account"><span className="avatar">{avatar ? <img src={avatar} alt="" width="38" height="38" referrerPolicy="no-referrer"/> : name.slice(0, 1).toUpperCase()}<PremiumCrown expires={expires}/></span><div className="account-copy"><span className="account-name">{name}</span><span className="role-label">{role}</span></div><form action="/auth/logout" method="post"><button className="icon-button" aria-label="Log out" title="Log out"><LogOut size={17}/></button></form></div>
   </div></header>;
 }
