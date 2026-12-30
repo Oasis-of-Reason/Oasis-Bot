@@ -19,10 +19,9 @@ export function GroupInstances() {
         onClick={refresh} disabled={loading}><RefreshCw size={16} className={loading ? "spinning" : ""}/></button>
     </div>
     {!error && rows.length > 0 && <ul>
-      {rows.map(({ world, members, region, access, joinUrl }, index) => <li key={joinUrl ?? index}>
+      {rows.map(({ world, members, joinUrl }, index) => <li key={joinUrl ?? index}>
         <strong>{world}</strong>
-        <span>{access}{region && " · " + region}</span>
-        <span className="instance-members"><Users size={15}/>{members} {members === 1 ? "group member" : "group members"}</span>
+        <span className="instance-members"><Users size={15} role="img" aria-label="Group members"/>{members}</span>
         {joinUrl ? <a className="button button-primary instance-join" href={joinUrl}
           aria-label={"Join " + world + " in VRChat"} title="Open this instance in VRChat">Join</a>
           : <button className="button instance-join" disabled title="Direct link unavailable for this instance">Join</button>}

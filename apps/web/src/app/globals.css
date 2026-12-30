@@ -375,12 +375,11 @@ body:has(.event-sheet[open]){overflow:hidden}
 .group-instances ul{padding:0;margin:0;list-style:none}
 .group-instances li{border-top:1px solid var(--border);margin-top:.75rem;padding-top:.75rem;gap:.5rem 1.3rem}
 .group-instances li strong{color:var(--lavender);font-size:1rem;overflow-wrap:anywhere;margin-right:auto}
-.group-instances li .instance-members{color:var(--mint);min-width:10rem}
+.group-instances li .instance-members{color:var(--mint);gap:.35rem}
 .group-instances .instance-join{font-size:.85rem;padding:.55rem 1.2rem}
 .group-instances .instance-join:disabled{cursor:not-allowed}
 @media(max-width:640px){
   .instances-heading [role=status]{order:3;width:100%}
   .group-instances li strong{width:100%}
-  .group-instances li .instance-members{min-width:0}
   .group-instances .instance-join{margin-left:auto}
 }
