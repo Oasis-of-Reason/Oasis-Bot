@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 
 const API_BASE = "https://api.vrchat.cloud/api/1";
 
@@ -53,11 +53,50 @@ const authClient = axios.create({
 	timeout: 6000, maxRedirects: 0, validateStatus: () => true,
 });
 
+type AuthStep = "session check" | "sign-in" | "code verification" | "session confirmation";
+
+export class VrcAuthError extends Error {
+	constructor(step: AuthStep, reason: string, status?: number) {
+		const http = status && Number.isInteger(status) && status >= 100 && status <= 599 ? ` (HTTP ${status})` : "";
+		super(`VRChat ${step} failed${http}. ${reason}`);
+	}
+}
+
+// Axios errors contain credentials, cookies and codes. Only expose fixed labels and known codes.
+const networkCodes = new Set(["ECONNABORTED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET",
+	"ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH", "CERT_HAS_EXPIRED", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+	"ERR_TLS_CERT_ALTNAME_INVALID", "ERR_BAD_RESPONSE"]);
+
+async function authRequest(step: AuthStep, request: Promise<AxiosResponse>) {
+	const res = await request.catch(error => {
+		const code = axios.isAxiosError(error) ? error.code : undefined;
+		const reason = code && networkCodes.has(code) ? `Request error (${code}).` : "Request could not be completed.";
+		throw new VrcAuthError(step, reason);
+	});
+	if (step === "session check" && res.status === 401) return res;
+	if (res.headers["cf-mitigated"] === "challenge") {
+		throw new VrcAuthError(step, "Received a browser challenge.", res.status);
+	}
+	if (/^text\/html/i.test(String(res.headers["content-type"] ?? ""))) {
+		throw new VrcAuthError(step, "Received HTML instead of an API response.", res.status);
+	}
+	if (res.status !== 200) {
+		const reason = res.status === 429 ? "Rate limited. Wait before retrying."
+			: res.status === 403 ? "Access denied."
+			: res.status === 401 ? "Authentication rejected."
+			: res.status >= 500 ? "VRChat service error."
+			: res.status >= 300 && res.status < 400 ? "Unexpected redirect."
+			: "Unexpected API response.";
+		throw new VrcAuthError(step, reason, res.status);
+	}
+	return res;
+}
+
 export async function isVrcCookieValid(cookie: string): Promise<boolean> {
 	if (!cookie) return false;
-	const res = await authClient.get("/auth/user", { headers: { Cookie: cookie } });
+	const res = await authRequest("session check", authClient.get("/auth/user", { headers: { Cookie: cookie } }));
 	if (res.status === 401 || res.data?.requiresTwoFactorAuth?.length) return false;
-	if (res.status !== 200 || !res.data?.id) throw Error("VRChat session check unavailable.");
+	if (!res.data?.id) throw new VrcAuthError("session check", "Missing user ID.", res.status);
 	return true;
 }
 
@@ -104,25 +143,28 @@ export function mapArray(
 export type VrcChallenge = { method: "totp" | "emailotp"; cookie: string };
 
 export async function startVrcLogin(username: string, password: string) {
-	const res = await authClient.get("/auth/user", { auth: { username, password } });
+	const res = await authRequest("sign-in", authClient.get("/auth/user", { auth: { username, password } }));
 	const cookie = mergeCookies(extractCookie(res.headers["set-cookie"]));
-	if (res.status !== 200 || !cookie) throw Error("VRChat login failed. Check the configured credentials.");
+	if (!cookie) throw new VrcAuthError("sign-in", "Missing session cookie.", res.status);
 	const methods: string[] = res.data?.requiresTwoFactorAuth ?? [];
+	if (!Array.isArray(methods) || (!methods.length && !res.data?.id)) {
+		throw new VrcAuthError("sign-in", "Unexpected account response.", res.status);
+	}
 	if (!methods.length && res.data?.id) return { cookie };
 	const method = methods.includes("totp") ? "totp"
 		: methods.includes("emailOtp") || methods.includes("otp") ? "emailotp" : null;
-	if (!method) throw Error("Unsupported VRChat verification method.");
+	if (!method) throw new VrcAuthError("sign-in", "Unsupported verification method.", res.status);
 	return { challenge: { method, cookie } as VrcChallenge };
 }
 
 export async function finishVrcLogin(challenge: VrcChallenge, code: string) {
-	const verify = await authClient.post("/auth/twofactorauth/" + challenge.method + "/verify",
-		{ code }, { headers: { Cookie: challenge.cookie } });
-	if (verify.status !== 200 || !verify.data?.verified) throw Error("VRChat rejected the verification code.");
+	const verify = await authRequest("code verification", authClient.post("/auth/twofactorauth/" + challenge.method + "/verify",
+		{ code }, { headers: { Cookie: challenge.cookie } }));
+	if (!verify.data?.verified) throw new VrcAuthError("code verification", "Code rejected.", verify.status);
 	const cookie = mergeCookies(challenge.cookie.split("; "), extractCookie(verify.headers["set-cookie"]));
-	const user = await authClient.get("/auth/user", { headers: { Cookie: cookie } });
-	if (user.status !== 200 || !user.data?.id || user.data.requiresTwoFactorAuth?.length) {
-		throw Error("VRChat could not confirm the session.");
+	const user = await authRequest("session confirmation", authClient.get("/auth/user", { headers: { Cookie: cookie } }));
+	if (!user.data?.id || user.data.requiresTwoFactorAuth?.length) {
+		throw new VrcAuthError("session confirmation", "Session still unverified.", user.status);
 	}
 	return { cookie: mergeCookies(cookie.split("; "), extractCookie(user.headers["set-cookie"])) };
 }
