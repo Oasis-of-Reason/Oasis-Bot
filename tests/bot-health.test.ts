@@ -29,7 +29,7 @@ test("admin health checks, two-step login and protection against replacing a liv
     Object.assign(prisma.guildConfig, original);
   });
   process.env = { ...env, DRAFT_KEY: "ab".repeat(32), OASIS_GUILD_ID: "guild", ROLE_ADMIN_ID: "admin",
-    VRC_USERNAME: "mock", VRC_PASSWORD: "mock" };
+    VRC_USERNAME: "mock+user@example.com", VRC_PASSWORD: "a:b /%+雪" };
   delete process.env.DRAFT_KEY_FILE;
   let cookie = "";
   let signedIn = false;
@@ -40,6 +40,9 @@ test("admin health checks, two-step login and protection against replacing a liv
       data, config, status: 200, statusText: "OK", headers: { "set-cookie": [token + "; Secure"] },
     });
     if (config.auth) {
+      assert.deepEqual(config.auth, logins === 0
+        ? { username: "mock%2Buser%40example.com", password: "a%3Ab%20%2F%25%2B%E9%9B%AA" }
+        : { username: "mock", password: "mock" });
       logins++;
       return reply({ requiresTwoFactorAuth: [method] }, "auth=mock==");
     }

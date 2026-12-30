@@ -143,7 +143,9 @@ export function mapArray(
 export type VrcChallenge = { method: "totp" | "emailotp"; cookie: string };
 
 export async function startVrcLogin(username: string, password: string) {
-	const res = await authRequest("sign-in", authClient.get("/auth/user", { auth: { username, password } }));
+	// VRChat expects each value URL-encoded before Axios constructs the Basic auth header.
+	const auth = { username: encodeURIComponent(username), password: encodeURIComponent(password) };
+	const res = await authRequest("sign-in", authClient.get("/auth/user", { auth }));
 	const cookie = mergeCookies(extractCookie(res.headers["set-cookie"]));
 	if (!cookie) throw new VrcAuthError("sign-in", "Missing session cookie.", res.status);
 	const methods: string[] = res.data?.requiresTwoFactorAuth ?? [];
