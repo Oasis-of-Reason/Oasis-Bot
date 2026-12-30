@@ -1,10 +1,12 @@
 import { prisma } from "@oasis/database";
 import type { BotHealth } from "@oasis/shared";
 import { EventError } from "./cohosts";
+import { saveVrcSession, sessionFailure, VrcSessionError } from "./vrcSession";
 import { finishVrcLogin, isVrcCookieValid, startVrcLogin, VrcAuthError, type VrcChallenge } from "./vrcHelpers";
 
 function reportFailure(error: unknown, stage: string) {
-  const message = error instanceof VrcAuthError ? error.message : `VRChat ${stage} failed.`;
+  const message = error instanceof VrcAuthError || error instanceof VrcSessionError ? error.message
+    : stage === "session lookup" ? sessionFailure(stage, error).message : `VRChat ${stage} failed.`;
   console.warn("[Bot Health] " + message);
   return message;
 }
@@ -65,15 +67,15 @@ export function vrchatAdmin(guildId: string) {
         cookie = result.cookie;
       }
       stage = "session save";
-      await prisma.guildConfig.upsert({
-        where, create: { id: guildId, vrcLoginToken: cookie }, update: { vrcLoginToken: cookie },
-      });
-      cached = undefined;
       pending = undefined;
+      await saveVrcSession(guildId, cookie);
+      cached = undefined;
       return { connected: true };
     } catch (error) {
       if (error instanceof EventError) throw error;
-      throw new EventError(stage === "session lookup" ? 503 : 502, reportFailure(error, stage));
+      // A verified OTP cannot be reused. Reset the admin form if persistence fails.
+      const status = stage === "session save" && code ? 409 : stage === "session lookup" ? 503 : 502;
+      throw new EventError(status, reportFailure(error, stage));
     } finally {
       busy = false;
     }

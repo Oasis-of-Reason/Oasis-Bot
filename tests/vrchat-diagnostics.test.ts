@@ -18,7 +18,7 @@ test("Bot Health identifies the failed VRChat step without exposing request or r
   t.after(() => { Object.assign(prisma.guildConfig, original); });
   Object.assign(prisma.guildConfig, {
     findUnique: async () => stored ? { vrcLoginToken: secret } : null,
-    upsert: async () => { throw Error(secret); },
+    upsert: async () => { throw Object.assign(Error(secret), { code: "P2000", meta: { secret } }); },
   });
   let status = 200;
   let headers: Record<string, string | string[]> = {};
@@ -72,6 +72,9 @@ test("Bot Health identifies the failed VRChat step without exposing request or r
   status = 200;
   data = { verified: true, body: secret };
   await fail(/session confirmation failed/, client, "654321");
-  data = { id: secret };
-  await fail(/session save failed/);
+  data = { verified: true, id: secret };
+  await fail(/session save failed .*P2000.*column limit/, client, "654321");
+  await assert.rejects(client.login("admin", "654321"), /Start a new login/);
+  headers = { "set-cookie": ["transient=private-cookie"] };
+  await fail(/Missing authentication cookie/);
 });

@@ -28,7 +28,7 @@ model GuildConfig {
   publishingMediaChannelId    	String?
   upcomingEventsChannelId    	String?
   cookieChannelId		    	String?
-  vrcLoginToken			    	String?
+  vrcLoginToken                 String? @db.Text
   vrcGroupId			    	String?
 }
 

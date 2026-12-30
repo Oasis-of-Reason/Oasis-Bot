@@ -53,7 +53,9 @@ test("admin health checks, two-step login and protection against replacing a liv
       return reply({ verified: true }, "twoFactorAuth=mock");
     }
     assert.ok(signedIn);
-    return reply({ id: "usr_test" }, "auth=verified");
+    const result = reply({ id: "usr_test" }, "auth=verified==");
+    result.headers["set-cookie"].push("transient=" + "x".repeat(500));
+    return result;
   };
   Object.assign(prisma.guildConfig, {
     findUnique: async () => ({ vrcLoginToken: cookie }),
@@ -81,7 +83,7 @@ test("admin health checks, two-step login and protection against replacing a liv
   assert.equal((await call("vrchat", "123456", "2".repeat(18))).status, 409);
   assert.equal((await call("vrchat", "short")).status, 400);
   assert.deepEqual(await (await call("vrchat", "123456")).json(), { connected: true });
-  assert.ok(cookie.includes("auth=verified"));
+  assert.equal(cookie, "auth=verified==; twoFactorAuth=mock");
   const health = await (await call("health")).json();
   assert.equal(health.online, true);
   assert.equal(health.vrchat, "connected");

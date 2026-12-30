@@ -1,0 +1,1 @@
+ALTER TABLE `GuildConfig` MODIFY COLUMN `vrcLoginToken` TEXT NULL;

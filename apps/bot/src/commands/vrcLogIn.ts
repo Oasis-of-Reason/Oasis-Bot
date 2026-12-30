@@ -5,6 +5,7 @@ import {
 	SlashCommandBuilder,
 } from "discord.js";
 import { prisma } from "../utils/prisma";
+import { saveVrcSession, VrcSessionError } from "../helpers/vrcSession";
 import { 
 	isVrcCookieValid, 
 	loginToVRChat 
@@ -70,14 +71,7 @@ module.exports = {
 				cookie = result.cookie;
 
 				// Save cookie in GuildConfig
-				await prisma.guildConfig.upsert({
-					where: { id: guildId },
-					update: { vrcLoginToken: cookie },
-					create: {
-						id: guildId,
-						vrcLoginToken: cookie,
-					},
-				});
+				await saveVrcSession(guildId, cookie);
 			}
 
 			// 4) Final confirmation
@@ -87,6 +81,11 @@ module.exports = {
 				await ix.editReply("✅ Logged into VRChat and stored the new session in the database.");
 			}
 		} catch (err) {
+			if (err instanceof VrcSessionError) {
+				console.warn("[VRChat] " + err.message);
+				await ix.editReply("❌ " + err.message);
+				return;
+			}
 			// Axios errors may contain credentials or session headers.
 			const message = err instanceof Error && err.message.startsWith("2FA required")
 				? err.message : "Check your credentials and verification code, then try again.";

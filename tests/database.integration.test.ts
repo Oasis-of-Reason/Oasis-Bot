@@ -22,6 +22,13 @@ test("database integration: guild isolation, published visibility, cookies and l
   const bot = new PrismaClient({ datasourceUrl: botUrl.toString() });
   const data = { guildId: guild, draftChannelId: "draft", draftThreadId: "thread", title: "Upcoming published", type: "DISCORD" as const, subtype: "GAMING" as const, hostId: user, capacityCap: 20, capacityBase: 20, published: true, lengthMinutes: 60, startTime: new Date("2026-12-12T16:00:00Z") };
   try {
+    const token = "auth=" + "x".repeat(512) + "; twoFactorAuth=test";
+    await bot.guildConfig.upsert({
+      where: { id: guild }, create: { id: guild, vrcLoginToken: "old" }, update: { vrcLoginToken: "old" },
+    });
+    await bot.guildConfig.update({ where: { id: guild }, data: { vrcLoginToken: token } });
+    assert.equal((await bot.guildConfig.findUniqueOrThrow({ where: { id: guild } })).vrcLoginToken, token);
+    await bot.guildConfig.delete({ where: { id: guild } });
     await admin.event.deleteMany({ where: { guildId: { in: [guild, otherGuild] } } });
     await admin.cookies.deleteMany({ where: { id: { in: [guild, otherGuild] } } });
     const description = "花札 🃏\n馬鹿っ花・こいこい";
