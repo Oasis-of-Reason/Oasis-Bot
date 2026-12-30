@@ -10,6 +10,24 @@ Official references: [Windows prerequisites](https://docs.docker.com/desktop/set
 
 ## Configure without exposing credentials
 
+### Admin → Bot Health
+
+Only the configured Discord Admin role can open `/admin/health`. The bot rechecks this role before reporting its status or signing in. The page refreshes every minute while visible. The bot checks its saved VRChat session with VRChat and caches that result for up to 30 seconds. If signed out, choose **Log in to VRChat** and enter the bot account's email or authenticator code when prompted. The challenge expires after five minutes and is tied to the admin who started it. Credentials stay on the bot.
+
+CI embeds the Git commit or release tag in each image. For automated Railway deployments, **Last deployed** records when the workflow requested deployment of that revision, separately for each service. Manual redeploys of the same image do not change this timestamp. Local containers and images without matching deployment metadata show **Last started** instead. An unreachable bot cannot report its version or timestamps.
+
+### Dashboard VRChat instances
+
+The dashboard uses the Discord bot's existing VRChat session for the configured Discord server. The bot account must be a member of Virtual Oasis. Keep `VRC_USERNAME` and `VRC_PASSWORD` on the bot. No VRChat credentials or additional database permissions are needed on the web service.
+
+Run `/vrc-login` in the corresponding Discord server to establish or renew the bot session. If prompted, supply the verification code using the command's `otp_code` option. Local and production sessions use separate databases. The feed uses Virtual Oasis (`grp_0e886959-871b-4ce2-bc9f-d84987eba6fe`) and refuses to display a different configured group.
+
+For local testing only (`OASIS_LOCAL_TEST=1`), set `VRC_TEST_GROUP_ID` in `.env.test` and recreate the bot to override the dashboard group without changing calendar publishing. Otherwise local testing uses the Discord server's configured VRChat group, falling back to Virtual Oasis.
+
+The Join button sends the selected group instance to the local VRChat client using `vrchat://launch` with `attach=1`. Browsers can ask for permission to open the app. VRChat checks access to the instance. The bot disables direct links for locations with private nonces or unrecognized parameters.
+
+Allow up to a minute for the bot's cached result to expire, then refresh the panel. An empty list means there are no visible instances. An unavailable feed can indicate a missing session, a group mismatch or an API failure. Check the bot logs for HTTP 401 (renew the bot session), 403 (check group membership) or 429 (the bot backs off for at least five minutes). The count is group members in that instance, not total world occupancy.
+
 ### Local test server on this Windows PC
 
 For an existing local database, double-click **Oasis Local.cmd** in the repository root. Press Enter to start Docker Desktop, MySQL, the website and the bot, then open the site. Choose 2, 3 or 4 after code changes to rebuild the website, bot or both. Choose 6 for read-only prerequisite checks and recommended actions, or 7 to stop the stack. Choose 0 to exit. Closing the menu leaves the containers running. The launcher skips migrations and refuses to create a missing database volume.

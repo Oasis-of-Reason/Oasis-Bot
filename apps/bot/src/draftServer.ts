@@ -1,11 +1,13 @@
 import { browseEvents } from "./helpers/browseEvents";
+import { instanceFeed } from "./helpers/groupInstances";
+import { vrchatAdmin } from "./helpers/botHealth";
 import { purchasePremium } from "./helpers/premium";
 import { cookieLeaderboard } from "./helpers/cookieLeaderboard";
 import { changeAttendance, eventDetails } from "./helpers/attendance";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { ChannelType, type Client } from "discord.js";
-import { draftLimit, parseDraft, posterLimit } from "@oasis/shared";
+import { draftLimit, parseDraft, posterLimit, serviceInfo, type BotHealth } from "@oasis/shared";
 import { prisma } from "@oasis/database";
 import { EventError, lookupCohosts, validateCohosts } from "./helpers/cohosts";
 import { manageEvent } from "./helpers/manageEvent";
@@ -28,6 +30,8 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
   const secret = (path ? readFileSync(path, "utf8") : process.env.DRAFT_KEY!).trim();
   if (!/^[a-f0-9]{64}$/i.test(secret)) throw Error("Invalid draft service key");
   const guildId = process.env.OASIS_GUILD_ID!;
+  const instances = instanceFeed(guildId);
+  const vrchat = vrchatAdmin(guildId);
   const roles = ["EVENT_HOST", "COMMUNITY_GUIDE", "MODERATOR", "ADMIN"].map(r => process.env["ROLE_" + r + "_ID"]).filter(Boolean);
   const completed = new Map<string, Awaited<ReturnType<typeof manageEvent>>>();
   const busy = new Set<string>();
@@ -43,16 +47,43 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     const leaderboard = req.url === "/cookies/leaderboard";
     const premium = /^\/premium\/(\d{1,15})$/.exec(req.url ?? "");
     const browse = /^\/browse\/([1-9]\d{0,8})\/(all|discord|vrchat|cinema)(\/upcoming)?$/.exec(req.url ?? "");
-    const readOnly = !!browse || leaderboard || lookup || attendance?.[2] === "details";
+    const groupInstances = req.url === "/vrchat/instances";
+    const health = req.url === "/admin/health";
+    const login = req.url === "/admin/vrchat";
+    const readOnly = health || groupInstances || !!browse || leaderboard || lookup || attendance?.[2] === "details";
     const target = /^\/drafts\/([1-9]\d{0,9})\/(edit|publish|duplicate|delete)$/.exec(req.url ?? "");
-    if (req.method !== "POST" || (req.url !== "/drafts" && !target && !lookup && !attendance && !browse && !leaderboard && !premium) || req.headers.authorization !== "Bearer " + secret ||
+    if (req.method !== "POST" || (req.url !== "/drafts" && !target && !readOnly && !attendance && !premium && !login) || req.headers.authorization !== "Bearer " + secret ||
         !/^\d{17,20}$/.test(hostId) || !/^[a-f0-9-]{36}$/.test(requestId) || !guildId) return reply(403, {});
     const key = hostId + ":" + req.url + ":" + requestId;
     if (!readOnly && busy.has(hostId)) return reply(409, { error: "Another change is in progress." });
     if (!readOnly) busy.add(hostId);
     try {
       const guild = await client.guilds.fetch(guildId);
+      if (groupInstances) {
+        const viewer = await guild.members.fetch(hostId).catch(() => null);
+        if (!viewer) return reply(403, { error: "Discord server membership required." });
+        const rows = await instances();
+        return rows ? reply(200, { instances: rows }) : reply(503, { error: "VRChat unavailable." });
+      }
       const member = await guild.members.fetch({ user: hostId, force: true }).catch(() => null);
+      if (health || login) {
+        const admin = process.env.ROLE_ADMIN_ID;
+        if (!admin || !member || member.pending || !member.roles.cache.has(admin)) return reply(403, { error: "Admin role required." });
+        if (health) {
+          const state = await vrchat.status();
+          return reply(200, {
+            ...serviceInfo(), online: client.isReady(), vrchat: state,
+            configured: !!(process.env.VRC_USERNAME && process.env.VRC_PASSWORD),
+          } satisfies BotHealth);
+        }
+        let code = "";
+        for await (const chunk of req) {
+          code += chunk;
+          if (code.length > 6) return reply(400, { error: "Invalid code." });
+        }
+        if (code && !/^\d{6}$/.test(code)) return reply(400, { error: "Enter a six-digit code." });
+        return reply(200, await vrchat.login(hostId, code));
+      }
       if (premium) {
         if (!member) return reply(403, { error: "Discord server membership required." });
         const result = await purchasePremium(guild, member.id, member.id, Number(premium[1]));

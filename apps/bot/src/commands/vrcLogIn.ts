@@ -86,11 +86,11 @@ module.exports = {
 			} else {
 				await ix.editReply("✅ Logged into VRChat and stored the new session in the database.");
 			}
-		} catch (err: any) {
-			console.error("vrc-login error:", err?.response?.data ?? err);
-			await ix.editReply(
-				`❌ VRChat login failed: ${err?.message ?? "Unknown error"}`
-			);
+		} catch (err) {
+			// Axios errors may contain credentials or session headers.
+			const message = err instanceof Error && err.message.startsWith("2FA required")
+				? err.message : "Check your credentials and verification code, then try again.";
+			await ix.editReply("❌ VRChat login failed: " + message);
 		}
 	},
 };

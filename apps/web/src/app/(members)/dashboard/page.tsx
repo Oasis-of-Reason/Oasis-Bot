@@ -1,4 +1,5 @@
 import { CalendarView } from "@/components/calendar-view";
+import { GroupInstances } from "@/components/group-instances";
 import Link from "next/link";
 import { CalendarCheck, ChartColumn, Cookie, Trophy, CalendarDays, Users, UserRoundCheck, Clock3, Star, Medal, Dices, ChartPie } from "lucide-react";
 import { Stat } from "@/components/dashboard-stat";
@@ -58,6 +59,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <div className="page-heading dashboard-heading">
       <h1>Dashboard</h1>
     </div>
+    <GroupInstances/>
     <nav className="dashboard-tabs" aria-label="Dashboard">
       <Link href="/dashboard" aria-current={!stats ? "page" : undefined}><CalendarCheck size={18}/> My Signups</Link>
       <Link href="/dashboard?tab=stats" aria-current={stats ? "page" : undefined}><ChartColumn size={18}/> My stats</Link>

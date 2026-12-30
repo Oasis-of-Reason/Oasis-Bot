@@ -99,3 +99,39 @@ export interface EventPage {
 }
 
 export const premiumCost = 50;
+
+export interface ServiceInfo {
+  version: string;
+  deployedAt: string | null;
+  startedAt: string;
+}
+
+export interface BotHealth extends ServiceInfo {
+  online: boolean;
+  vrchat: "connected" | "disconnected" | "unknown";
+  configured: boolean;
+}
+
+export interface HealthReport {
+  web: ServiceInfo;
+  bot: BotHealth | null;
+}
+
+export function serviceInfo(): ServiceInfo {
+  const version = process.env.OASIS_VERSION || "local";
+  const [revision, timestamp] = (process.env.OASIS_DEPLOYMENT || "").split("@");
+  return {
+    version: /^[a-f0-9]{40}$/.test(version) ? version.slice(0, 8) : version,
+    deployedAt: revision === version && Number.isFinite(Date.parse(timestamp)) ? timestamp : null,
+    startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+  };
+}
+
+export const oasisGroupId = "grp_0e886959-871b-4ce2-bc9f-d84987eba6fe";
+export interface GroupInstanceSummary {
+  joinUrl: string | null;
+  world: string;
+  members: number;
+  region: string | null;
+  access: "Group only" | "Group+" | "Group public";
+}

@@ -24,6 +24,8 @@ FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6c
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+ARG OASIS_VERSION=local
+ENV OASIS_VERSION=${OASIS_VERSION}
 USER node
 
 FROM runtime AS bot

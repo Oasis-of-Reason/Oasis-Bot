@@ -39,6 +39,7 @@ jobs:
         run: |
           for target in web bot migrate; do
             docker build -f deploy/Dockerfile --target "$target" \
+              --build-arg "OASIS_VERSION=$RELEASE_TAG" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.version=$RELEASE_TAG" \

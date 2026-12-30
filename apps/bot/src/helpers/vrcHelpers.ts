@@ -1,6 +1,13 @@
 import axios from "axios";
 
 const API_BASE = "https://api.vrchat.cloud/api/1";
+
+export async function fetchGroupInstances(groupId: string, cookie: string) {
+	return axios.get<unknown>(API_BASE + "/groups/" + encodeURIComponent(groupId) + "/instances", {
+		headers: { "User-Agent": "OasisBot/1.0 (https://community.virtual-oasis.co.uk)", Cookie: cookie },
+		timeout: 6500, maxRedirects: 0, validateStatus: () => true,
+	});
+}
 const API_KEY = process.env.VRC_API_KEY || "JlE5Jldo5Jibnk5O5hTx6XVqsJu4WJ26";
 
 export const platformMap: Record<string, string> = {
@@ -39,23 +46,19 @@ export class VrcEventDescription {
 	) { }
 }
 
+const authClient = axios.create({
+	baseURL: API_BASE,
+	headers: { "User-Agent": "OasisBot/1.0 (https://community.virtual-oasis.co.uk)" },
+	params: { apiKey: API_KEY },
+	timeout: 6000, maxRedirects: 0, validateStatus: () => true,
+});
+
 export async function isVrcCookieValid(cookie: string): Promise<boolean> {
 	if (!cookie) return false;
-
-	const http = axios.create({
-		baseURL: API_BASE,
-		withCredentials: true,
-		headers: {
-			"User-Agent": "OasisBot/1.0",
-			Cookie: cookie,
-		},
-		params: { apiKey: API_KEY },
-		validateStatus: () => true,
-	});
-
-	const res = await http.get("/auth/user");
-	// 200 = logged-in user, anything else = invalid/expired/needs auth
-	return res.status === 200;
+	const res = await authClient.get("/auth/user", { headers: { Cookie: cookie } });
+	if (res.status === 401 || res.data?.requiresTwoFactorAuth?.length) return false;
+	if (res.status !== 200 || !res.data?.id) throw Error("VRChat session check unavailable.");
+	return true;
 }
 
 export function parseAndMapArray(
@@ -98,71 +101,37 @@ export function mapArray(
 	return result;
 }
 
+export type VrcChallenge = { method: "totp" | "emailotp"; cookie: string };
+
+export async function startVrcLogin(username: string, password: string) {
+	const res = await authClient.get("/auth/user", { auth: { username, password } });
+	const cookie = mergeCookies(extractCookie(res.headers["set-cookie"]));
+	if (res.status !== 200 || !cookie) throw Error("VRChat login failed. Check the configured credentials.");
+	const methods: string[] = res.data?.requiresTwoFactorAuth ?? [];
+	if (!methods.length && res.data?.id) return { cookie };
+	const method = methods.includes("totp") ? "totp"
+		: methods.includes("emailOtp") || methods.includes("otp") ? "emailotp" : null;
+	if (!method) throw Error("Unsupported VRChat verification method.");
+	return { challenge: { method, cookie } as VrcChallenge };
+}
+
+export async function finishVrcLogin(challenge: VrcChallenge, code: string) {
+	const verify = await authClient.post("/auth/twofactorauth/" + challenge.method + "/verify",
+		{ code }, { headers: { Cookie: challenge.cookie } });
+	if (verify.status !== 200 || !verify.data?.verified) throw Error("VRChat rejected the verification code.");
+	const cookie = mergeCookies(challenge.cookie.split("; "), extractCookie(verify.headers["set-cookie"]));
+	const user = await authClient.get("/auth/user", { headers: { Cookie: cookie } });
+	if (user.status !== 200 || !user.data?.id || user.data.requiresTwoFactorAuth?.length) {
+		throw Error("VRChat could not confirm the session.");
+	}
+	return { cookie: mergeCookies(cookie.split("; "), extractCookie(user.headers["set-cookie"])) };
+}
+
 export async function loginToVRChat(username: string, password: string, otpCode?: string) {
-	const base = axios.create({
-		baseURL: API_BASE,
-		withCredentials: true,
-		headers: { "User-Agent": "OasisBot/1.0" },
-		params: { apiKey: API_KEY },
-		validateStatus: () => true,
-	});
-
-	// 1) Seed session using Basic Auth
-	const res1 = await base.get("/auth/user", { auth: { username, password } });
-	const cookies1 = extractCookie(res1.headers["set-cookie"]);
-	const requires = (res1.data?.requiresTwoFactorAuth ?? []) as string[];
-
-	// No 2FA required
-	if (res1.status === 200 && cookies1.length && requires.length === 0) {
-		// Double-check session works
-		const cookie = mergeCookies(cookies1);
-		const check = await base.get("/auth/user", { headers: { Cookie: cookie } });
-		if (check.status === 200) return { cookie };
-		throw new Error(`Unexpected auth check failure (${check.status})`);
-	}
-
-	// 2FA required
-	if (res1.status === 200 && requires.length) {
-		if (!otpCode) {
-			throw new Error(`2FA required (${requires.join(", ")}). Provide otp_code.`);
-		}
-		if (!cookies1.length) throw new Error("No initial auth cookie from /auth/user.");
-
-		const hasTotp = requires.includes("totp");
-		const hasEmail = requires.includes("emailOtp") || requires.includes("otp");
-		const verifyPath = hasTotp
-			? "/auth/twofactorauth/totp/verify"
-			: hasEmail
-				? "/auth/twofactorauth/emailotp/verify"
-				: null;
-
-		if (!verifyPath) throw new Error(`Unsupported 2FA methods: ${requires.join(", ")}`);
-
-		// submit 2FA with the initial cookie
-		const res2 = await base.post(
-			verifyPath,
-			{ code: otpCode },
-			{ headers: { Cookie: mergeCookies(cookies1) } }
-		);
-		const cookies2 = extractCookie(res2.headers["set-cookie"]);
-		if (!(res2.status >= 200 && res2.status < 300)) {
-			throw new Error(`2FA submit failed (${res2.status}): ${JSON.stringify(res2.data)}`);
-		}
-
-		// 3) Finalize session: call /auth/user with combined cookies, no Basic
-		const cookieMerged = mergeCookies(cookies1, cookies2);
-		const res3 = await base.get("/auth/user", { headers: { Cookie: cookieMerged } });
-		const cookies3 = extractCookie(res3.headers["set-cookie"]);
-		if (res3.status !== 200) {
-			throw new Error(`Post-2FA auth check failed (${res3.status}): ${JSON.stringify(res3.data)}`);
-		}
-
-		// return merged cookie from all steps
-		return { cookie: mergeCookies(cookieMerged, cookies3) };
-	}
-
-	// Anything else is a failure
-	throw new Error(`Login failed (${res1.status}): ${JSON.stringify(res1.data)}`);
+	const result = await startVrcLogin(username, password);
+	if (!result.challenge) return result;
+	if (!otpCode) throw Error("2FA required (" + result.challenge.method + "). Provide otp_code.");
+	return finishVrcLogin(result.challenge, otpCode);
 }
 
 // ====== Create Group Calendar Event (unchanged) ======
@@ -282,7 +251,8 @@ function mergeCookies(...lists: (string | null | undefined | string[])[]): strin
 	for (const list of lists) {
 		const arr = Array.isArray(list) ? list : (list ? [list as string] : []);
 		for (const cookie of arr) {
-			const [name, value] = cookie.split("=");
+			const [name, ...rest] = cookie.split("=");
+			const value = rest.join("=");
 			if (name && value) parts.set(name.trim(), value.trim());
 		}
 	}

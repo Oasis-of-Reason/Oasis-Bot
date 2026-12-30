@@ -87,14 +87,18 @@ async function deploy(target, service, environmentId) {
   const image = registry + target + ":sha-" + sha;
   const serviceId = service.serviceId;
   console.log("Deploying " + image);
-  if (service.source.image === image) {
+  if (service.source.image === image && target === "migrate") {
     await api(`mutation($serviceId:String!,$environmentId:String!){
       serviceInstanceDeployV2(serviceId:$serviceId,environmentId:$environmentId)
     }`, { serviceId, environmentId });
   } else {
+    const patch = { source: { image } };
+    if (target !== "migrate") {
+      patch.variables = { OASIS_DEPLOYMENT: { value: sha + "@" + new Date().toISOString() } };
+    }
     await api(`mutation($environmentId:String!,$patch:EnvironmentConfig!){
       environmentPatchCommit(environmentId:$environmentId,patch:$patch,skipDeploys:false)
-    }`, { environmentId, patch: { services: { [serviceId]: { source: { image } } } } });
+    }`, { environmentId, patch: { services: { [serviceId]: patch } } });
   }
   for (let n = 0; n < 100; n++) {
     await wait(6000);
