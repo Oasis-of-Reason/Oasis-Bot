@@ -29,6 +29,7 @@ ENV OASIS_VERSION=${OASIS_VERSION}
 USER node
 
 FROM runtime AS bot
+COPY --from=bot-build --chown=node:node /app/apps/web/public/images/logo.png ./apps/web/public/images/logo.png
 COPY --from=bot-build --chown=node:node /app/node_modules ./node_modules
 COPY --from=bot-build --chown=node:node /app/packages ./packages
 COPY --from=bot-build --chown=node:node /app/apps/bot/dist ./apps/bot/dist

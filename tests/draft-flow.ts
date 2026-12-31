@@ -22,7 +22,7 @@ export async function checkDraftFlow(db: PrismaClient, guildId: string, hostId: 
   const deleted: string[] = [];
   const copies = new Map<string, any>();
   const thread = {
-    guildId, parentId: "draft", delete: async () => { deleted.push("draft"); },
+    permissionsFor: () => ({ has: () => true }), guildId, parentId: "draft", delete: async () => { deleted.push("draft"); },
     type: 11,
     messages: { cache: new Map(), fetch: async () => ({ id: "930000000000000002", edit: async () => { draftEdits++; } }) },
     id: "930000000000000001", isThread: () => true,
@@ -132,6 +132,13 @@ export async function checkDraftFlow(db: PrismaClient, guildId: string, hostId: 
     });
     assert.equal(event.published, false);
     assert.equal((await attendance("details")).status, 404);
+    assert.equal((await attendance("preview", "920000000000000009")).status, 404);
+    const preview = await attendance("preview", hostId);
+    assert.equal(preview.status, 200);
+    const draftDetails = await preview.json();
+    assert.equal(draftDetails.title, event.title);
+    assert.equal(draftDetails.imageUrl, event.imageUrl);
+    assert.equal(draftDetails.url, "https://discord.com/channels/" + guildId + "/" + thread.id);
     assert.equal(event.hostId, hostId);
     assert.equal(event.startTime.toISOString(), startTime);
     assert.equal(event.draftThreadId, thread.id);
@@ -154,6 +161,13 @@ export async function checkDraftFlow(db: PrismaClient, guildId: string, hostId: 
     body.set("title", "Revised draft");
     assert.equal((await change("edit", "920000000000000009")).status, 404);
     assert.equal((await change("publish", "920000000000000009")).status, 404);
+    const expireCooldown = async () => {
+      const ready = await db.event.update({ where: { id: event.id }, data: { lastTitleChangeTime: new Date(Date.now() - 300000) } });
+      body.set("version", ready.updatedAt.toISOString());
+    };
+    assert.equal((await change("edit")).status, 429, "initial thread rename starts the cooldown");
+    assert.deepEqual(await readCohosts(), [guestId]);
+    await expireCooldown();
     assert.equal((await change("edit")).status, 201);
     const read = () => db.event.findUniqueOrThrow({ where: { id: event.id } });
     assert.deepEqual(await readCohosts(), []);
@@ -166,6 +180,7 @@ export async function checkDraftFlow(db: PrismaClient, guildId: string, hostId: 
     const token = crypto.randomUUID();
     assert.equal((await change("publish", hostId, token)).status, 201);
     assert.equal((await change("publish", hostId, token)).status, 200);
+    assert.equal((await attendance("preview", hostId)).status, 404);
     const live = await read();
     assert.ok(live.published);
     assert.equal(live.publishedThreadMessageId, signup.id);
@@ -174,6 +189,9 @@ export async function checkDraftFlow(db: PrismaClient, guildId: string, hostId: 
     await db.eventSignUps.create({ data: { userId: hostId, eventId: event.id } });
     body.set("cohosts", JSON.stringify([guestId]));
     body.set("title", "Revised live event");
+    assert.equal((await change("edit")).status, 429, "publishing must not reset the rename limit");
+    assert.equal((await read()).title, "Revised draft");
+    await expireCooldown();
     assert.equal((await change("edit")).status, 201);
     assert.equal((await read()).title, "Revised live event");
     assert.equal(await db.eventSignUps.count({ where: { eventId: event.id } }), 1);

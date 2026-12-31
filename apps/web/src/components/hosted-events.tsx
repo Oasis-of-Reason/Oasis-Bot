@@ -1,10 +1,11 @@
 "use client";
+import { EventDialog } from "./event-details";
 import { LastUpdated } from "./last-updated";
 import { EventPages } from "./event-pages";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Clock3, Copy, ExternalLink, Pencil, RefreshCw, Send, Trash2 } from "lucide-react";
-import { DiscordIcon } from "./brand";
+import { CalendarPlus, Clock3, Copy, ExternalLink, Eye, Pencil, RefreshCw, Send, Trash2 } from "lucide-react";
+import { DiscordIcon, VRChatIcon } from "./brand";
 import { localStarts } from "@/lib/local-time";
 import { categories } from "@oasis/shared";
 import type { getHostedEvents } from "@/lib/host-events";
@@ -17,9 +18,9 @@ function when(event: HostedEvent, zone: string) {
     weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 }
 
-type Action = "publish" | "duplicate" | "delete";
-const verbs = { publish: "Publish", duplicate: "Duplicate", delete: "Delete" };
-const progress = { publish: "Publishing…", duplicate: "Duplicating…", delete: "Deleting…" };
+type Action = "vrchat" | "publish" | "duplicate" | "delete";
+const verbs = { vrchat: "Publish to VRChat", publish: "Publish", duplicate: "Duplicate", delete: "Delete" };
+const progress = { vrchat: "Publishing to VRChat…", publish: "Publishing…", duplicate: "Duplicating…", delete: "Deleting…" };
 
 export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPage; updatedAt: string; allowDelete: boolean }) {
   const { events, published, total, otherCount, page } = data;
@@ -35,6 +36,7 @@ export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPag
   const [now, setNow] = useState(0);
   const [zone, setZone] = useState("");
   const [publishedId, setPublishedId] = useState(0);
+  const [details, setDetails] = useState<HostedEvent | null>(null);
   const [selected, setSelected] = useState<HostedEvent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +47,8 @@ export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPag
     setNow(Date.now());
     const params = new URLSearchParams(location.search);
     setPublishedId(Number(params.get("published")));
+    const vrc = Number(params.get("vrchat"));
+    if (vrc && events.some(e => e.id === vrc && e.vrcUrl)) setNotice("Event #" + vrc + " published to VRChat.");
     const copy = Number(params.get("copy"));
     const removed = Number(params.get("deleted"));
     if (copy && events.some(e => e.id === copy)) setNotice("Created draft #" + copy + ".");
@@ -89,11 +93,12 @@ export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPag
       });
       const result = await response.json();
       if (!response.ok) { setError(result.error || "Refresh My Events before retrying."); return; }
-      if (action === "duplicate") window.location.replace("/events/myevents?copy=" + result.id + "#drafts");
+      if (action === "vrchat") window.location.replace(pageUrl(page) + "&vrchat=" + selected.id);
+      else if (action === "duplicate") window.location.replace("/events/myevents?copy=" + result.id + "#drafts");
       else if (action === "delete") window.location.replace(pageUrl(page) + "&deleted=" + selected.id +
         (result.cleanupFailed?.length ? "&warning=1" : ""));
       else window.location.replace("/events/myevents?published=" + selected.id + "#published");
-    } catch { setError("Couldn’t confirm the change. Check My Events and Discord before retrying."); }
+    } catch { setError(action === "vrchat" ? "Check the VRChat calendar before retrying." : "Couldn’t confirm the change. Check My Events and Discord before retrying."); }
     finally { setBusy(false); }
   }
 
@@ -135,22 +140,40 @@ export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPag
           {event.published && ended(event) && <span> · Ended</span>}
         </div>
         <div className="hosted-actions">
-          {event.url && <a href={event.url} target="_blank" rel="noopener noreferrer" className="discord-thread-link"><DiscordIcon size={16}/> Discord <ExternalLink size={13}/></a>}
-          <a className="button button-ghost" href={"/events/" + event.id + "/edit"} aria-label={"Edit " + event.title}><Pencil size={15}/> Edit</a>
-          <button className="button button-ghost" onClick={() => open(event, "duplicate")}><Copy size={15}/> Duplicate</button>
-          {!event.published && <button className="button button-primary" disabled={expired || !now} onClick={() => open(event, "publish")}><Send size={15}/> Publish</button>}
-          {allowDelete && <button className="button delete-button" onClick={() => open(event, "delete")}><Trash2 size={15}/> Delete</button>}
+          <div className="hosted-links">
+            {event.url && <a href={event.url} target="_blank" rel="noopener noreferrer" className="discord-thread-link"><DiscordIcon size={16}/> Discord <ExternalLink size={13}/></a>}
+            {event.vrcUrl && <a href={event.vrcUrl} target="_blank" rel="noopener noreferrer" className="discord-thread-link"><VRChatIcon size={16}/> VRChat <ExternalLink size={13}/></a>}
+          </div>
+          <div className="hosted-buttons">
+            <button type="button" className="button button-ghost" aria-haspopup="dialog" onClick={() => setDetails(event)}>
+              <Eye size={15}/> {event.published ? "Details" : "Preview"}
+            </button>
+            <a className="button button-ghost" href={"/events/" + event.id + "/edit"} aria-label={"Edit " + event.title}><Pencil size={15}/> Edit</a>
+            <button className="button button-ghost" onClick={() => open(event, "duplicate")}><Copy size={15}/> Duplicate</button>
+            {!event.published && <button className="button button-primary" disabled={expired || !now} onClick={() => open(event, "publish")}><Send size={15}/> Publish</button>}
+            {event.published && event.type === "VRCHAT" && now > 0 && !expired &&
+              <button className="button button-primary" onClick={() => open(event, "vrchat")}>
+                <VRChatIcon size={17}/>{event.vrcUrl ? "Update on VRChat" : "Publish to VRChat"}
+              </button>}
+            {allowDelete && <button className="button delete-button" onClick={() => open(event, "delete")}><Trash2 size={15}/> Delete</button>}
+          </div>
         </div>
       </article>;
     })}</div>
     <EventPages page={page} total={total} href={pageUrl}/>
     <LastUpdated updatedAt={updatedAt} zone={zone}/>
+    {details && <EventDialog event={details} zone={zone} preview={!details.published}
+      close={() => setDetails(null)} refresh={async () => router.refresh()}/>}
     <dialog className="publish-dialog" ref={dialog} aria-labelledby="event-action-title"
       onClose={() => setSelected(null)} onCancel={e => { if (busy) e.preventDefault(); }}>
       {selected && <form onSubmit={submit}>
-        <h2 id="event-action-title">{verbs[action]} “{selected.title}”?</h2>
+        <h2 id="event-action-title">{action === "vrchat" && selected.vrcUrl ? "Update on VRChat" : verbs[action]} “{selected.title}”?</h2>
         <p>#{selected.id} · {when(selected, zone)}</p>
         {action === "publish" && <p>This will post the event in Discord, mention the configured roles and open signups. It will also appear on the community calendar.</p>}
+        {action === "vrchat" && <p>{selected.vrcUrl
+          ? "This updates the existing VRChat group calendar entry with the saved event details and poster."
+          : "This adds the event and its poster to the VRChat group calendar."} Discord signups stay unchanged.</p>}
+        {action === "vrchat" && <p>We’ll resize your poster as needed, keeping its original proportions. VRChat may crop it to fit a different aspect ratio.</p>}
         {action === "delete" && <p>{selected.published
           ? "This permanently deletes the event, signups, Discord announcement, related replies, and both the draft and published threads."
           : "This permanently deletes the draft and its Discord thread, including all messages."} This cannot be undone.</p>}
@@ -168,7 +191,7 @@ export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPag
           <button type="button" className="button button-ghost" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
           {error && action !== "duplicate" ? <a className="button button-primary" href={pageUrl(page)}>Refresh My Events</a> :
             <button type="submit" className={action === "delete" ? "button confirm-delete" : "button button-primary"} disabled={busy}>
-              {busy ? progress[action] : action === "duplicate" ? "Create draft" : action === "delete" ? "Delete permanently" : "Publish event"}
+              {busy ? progress[action] : action === "vrchat" ? (selected.vrcUrl ? "Update on VRChat" : "Publish to VRChat") : action === "duplicate" ? "Create draft" : action === "delete" ? "Delete permanently" : "Publish event"}
             </button>}
         </div>
       </form>}

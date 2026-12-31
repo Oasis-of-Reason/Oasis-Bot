@@ -5,8 +5,7 @@ import { buildDraftEmbed, editButtons, handleDraftButton } from "./eventDraft";
 import { updateThreadTitle } from "./refreshEventMessages";
 import { inviteCohosts } from "./cohosts";
 import { track } from "../utils/interactionSystem";
-
-const defaultPoster = "https://cdn.discordapp.com/attachments/1414942384273227806/1442982567853949133/VRChat_2025-11-22_21-19-54.942_2160x3840.png?";
+import { defaultPoster } from "./eventPoster";
 
 export async function createDraft(channel: TextChannel, hostId: string, input: DraftInput,
   poster?: string | { attachment: Buffer; name: string },
@@ -26,7 +25,7 @@ export async function createDraft(channel: TextChannel, hostId: string, input: D
     const data = {
       ...input, platforms: JSON.stringify(input.platforms), hostId, imageUrl,
       guildId: channel.guildId, draftChannelId: channel.id, draftThreadId: thread.id,
-      published: false, capacityBase: 0, ...copied, vrcCalenderEventId: "", vrcSendNotification: false,
+      published: false, capacityBase: 0, ...copied, lastTitleChangeTime: new Date(), vrcCalenderEventId: "", vrcSendNotification: false,
       vrcDescription: "", vrcImageId: "", vrcGroupId: "",
     };
     const created = await prisma.event.create({ data: { ...data,

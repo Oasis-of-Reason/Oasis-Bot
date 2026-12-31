@@ -100,46 +100,6 @@ export async function isVrcCookieValid(cookie: string): Promise<boolean> {
 	return true;
 }
 
-export function parseAndMapArray(
-	raw: string,
-	dict: Record<string, string>
-): string[] {
-	if (!raw) return [];
-
-	let arr: string[];
-
-	try {
-		// Parse JSON string into array
-		const parsed = JSON.parse(raw);
-
-		// Must be an array of strings
-		if (!Array.isArray(parsed)) return [];
-		arr = parsed.map(x => String(x));
-	} catch {
-		// Invalid JSON
-		return [];
-	}
-
-	return mapArray(arr, dict);
-}
-
-export function mapArray(
-	arr: string[],
-	dict: Record<string, string>
-): string[] {
-	if (!arr) return [];
-
-	// Map through dictionary, ignore unknown values
-	const result: string[] = [];
-	for (const key of arr) {
-		if (dict[key.toLowerCase()] !== undefined) {
-			result.push(dict[key.toLowerCase()]);
-		}
-	}
-
-	return result;
-}
-
 export type VrcChallenge = { method: "totp" | "emailotp"; cookie: string };
 
 export async function startVrcLogin(username: string, password: string) {
@@ -178,60 +138,22 @@ export async function loginToVRChat(username: string, password: string, otpCode?
 	return finishVrcLogin(result.challenge, otpCode);
 }
 
-// ====== Create Group Calendar Event (unchanged) ======
-export async function createGroupEvent(cookie: string, eventDesc: VrcEventDescription) {
-	const start = new Date(eventDesc.startAtISO);
-
-	const http = axios.create({
+export function calendarClient(cookie: string) {
+	return axios.create({
 		baseURL: API_BASE,
-		withCredentials: true,
-		headers: {
-			"User-Agent": "OasisBot/1.0",
-			Cookie: cookie,
-		},
-		params: { apiKey: API_KEY },
-		validateStatus: () => true,
+		headers: { "User-Agent": "OasisBot/1.0 (https://community.virtual-oasis.co.uk)", Cookie: cookie },
+		timeout: 10000, maxRedirects: 0, validateStatus: () => true,
 	});
-
-	// POST /calendar/{groupId}/event
-	const res = await http.post(`/calendar/${"grp_99651034-24b5-495d-a21e-e11d00e813c6"}/event`, {
-		title: eventDesc.title,
-		description: truncateLongString(eventDesc.description),
-		startsAt: eventDesc.startAtISO,//"2025-12-11T17:02:37Z",
-		endsAt: addMinutesToISO(eventDesc.startAtISO, eventDesc.durationMinutes),
-		category: eventDesc.category,
-		imageId: eventDesc.imageId ?? null,
-		languages: ["eng"],
-		sendCreationNotification: eventDesc.sendCreationNotification,
-		usesInstanceOverflow: true,
-		platforms: eventDesc.platforms,
-		accessType: "group",
-		hostEarlyJoinMinutes: eventDesc.hostEarlyJoinMinutes ?? 15,
-		guestEarlyJoinMinutes: eventDesc.guestEarlyJoinMinutes ?? 10,
-	});
-
-	if (res.status >= 200 && res.status < 300) return res.data;
-	throw new Error(`VRC_CREATE_EVENT_FAILED (${res.status}): ${JSON.stringify(res.data)}`);
 }
 
-export async function createOrUpdateGroupEvent(
-	cookie: string,
+export function createOrUpdateGroupEvent(
+	http: ReturnType<typeof calendarClient>,
 	groupId: string,
 	eventDesc: VrcEventDescription,
 	existingCalendarEventId?: string
 ) {
-	const http = axios.create({
-		baseURL: API_BASE,
-		withCredentials: true,
-		headers: {
-			"User-Agent": "OasisBot/1.0",
-			Cookie: cookie,
-		},
-		params: { apiKey: API_KEY },
-		validateStatus: () => true,
-	});
-
 	const body = {
+		isDraft: false,
 		title: eventDesc.title,
 		description: truncateLongString(eventDesc.description),
 		startsAt: eventDesc.startAtISO,
@@ -247,41 +169,9 @@ export async function createOrUpdateGroupEvent(
 		guestEarlyJoinMinutes: eventDesc.guestEarlyJoinMinutes ?? 10,
 	};
 
-	let res;
-
-	if (existingCalendarEventId) {
-		// PUT /calendar/{groupId}/{calendarId}/event  (update existing)
-		res = await http.put(
-			`/calendar/${groupId}/${existingCalendarEventId}/event`,
-			body
-		);
-
-		if (res.status >= 200 && res.status < 300) return res.data;
-
-		if (res.status === 429) {
-			throw new Error(
-				`VRC_UPDATE_EVENT_FAILED (${res.status}): Rate Limited, try again later.`
-			);
-		} else {
-			throw new Error(
-				`VRC_UPDATE_EVENT_FAILED (${res.status})`
-			);
-		}
-	} else {
-		// POST /calendar/{groupId}/event  (create new)
-		res = await http.post(`/calendar/${groupId}/event`, body);
-
-		if (res.status >= 200 && res.status < 300) return res.data;
-		if (res.status === 429) {
-			throw new Error(
-				`VRC_CREATE_EVENT_FAILED (${res.status}): Rate Limited, try again later.`
-			);
-		} else {
-			throw new Error(
-				`VRC_CREATE_EVENT_FAILED (${res.status}): ${res.data.error.message}`
-			);
-		}
-	}
+	return existingCalendarEventId
+		? http.put(`/calendar/${groupId}/${existingCalendarEventId}/event`, body)
+		: http.post(`/calendar/${groupId}/event`, body);
 }
 
 function extractCookie(setCookie: string[] | undefined): string[] {

@@ -15,7 +15,7 @@ export function affects(target, path) {
   if (target === "migrate") return false;
   return path.startsWith("apps/" + target + "/") ||
     path.startsWith("packages/shared/") || path.startsWith("packages/database/") ||
-    (target === "bot" && path === "scripts/bot-entrypoint.mjs") ||
+    (target === "bot" && ["scripts/bot-entrypoint.mjs", "apps/web/public/images/logo.png"].includes(path)) ||
     ["package.json", "package-lock.json", ".npmrc", ".dockerignore", "deploy/Dockerfile"].includes(path);
 }
 

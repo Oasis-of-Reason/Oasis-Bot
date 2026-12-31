@@ -32,6 +32,18 @@ model GuildConfig {
   vrcGroupId			    	String?
 }
 
+// Independent of Event so deleted events and replaced posters can still be cleaned up.
+model VrcEventPoster {
+  fileId       String   @id
+  guildId      String
+  groupId      String
+  eventId      Int
+  attachmentId String
+  deleteAfter  DateTime
+
+  @@index([guildId, groupId, deleteAfter])
+}
+
 model TemporaryVoiceChannel {
   id        String   @id @default(cuid())
   channelId String   @unique

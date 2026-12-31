@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@oasis/database";
-import { canHost, parsePlatforms } from "@oasis/shared";
+import { vrcEventLink, canHost, parsePlatforms } from "@oasis/shared";
 import { requireSession } from "./session";
 import { getConfig } from "./config";
 import { hostedPage } from "./hosted-page";
@@ -22,7 +22,7 @@ export async function getHostedEvents(published: boolean, requested: number, foc
   const rows = await prisma.event.findMany({
     where: { ...where, id: { in: ids } }, take: ids.length,
     select: { id: true, title: true, type: true, subtype: true, startTime: true, lengthMinutes: true,
-      published: true, updatedAt: true, draftThreadId: true, publishedThreadId: true, capacityCap: true,
+      published: true, updatedAt: true, vrcGroupId: true, vrcCalenderEventId: true, draftThreadId: true, publishedThreadId: true, capacityCap: true,
       _count: { select: { signups: true } } },
   });
   const events = rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).map(row => {
@@ -31,6 +31,7 @@ export async function getHostedEvents(published: boolean, requested: number, foc
       startTime: row.startTime.toISOString(), lengthMinutes: row.lengthMinutes,
       version: row.updatedAt.toISOString(), published: row.published,
       capacity: row.capacityCap, signups: row._count.signups,
+      vrcUrl: vrcEventLink(row),
       url: thread ? "https://discord.com/channels/" + where.guildId + "/" + thread : null };
   });
   return { events, page, published, total, otherCount };

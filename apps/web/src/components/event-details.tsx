@@ -16,7 +16,7 @@ function calendarUrl(event: EventDetails) {
   });
 }
 
-export async function updateAttendance(event: CalendarEvent, action: "join" | "withdraw"): Promise<EventDetails> {
+export async function updateAttendance(event: Pick<CalendarEvent, "id" | "startTime" | "lengthMinutes">, action: "join" | "withdraw"): Promise<EventDetails> {
   if (!isActiveEvent(event)) throw new Error("This event has ended.");
   const response = await fetch("/api/calendar/" + event.id + "?action=" + action, { method: "POST" });
   const result = await response.json();
@@ -24,14 +24,15 @@ export async function updateAttendance(event: CalendarEvent, action: "join" | "w
   return result;
 }
 
-export function EventDialog({ event, zone, close, refresh }: {
-  event: CalendarEvent; zone: string; close: () => void; refresh: () => Promise<void>;
+export function EventDialog({ event, zone, close, refresh, preview = false }: {
+  event: Pick<CalendarEvent, "id" | "title" | "type" | "subtype" | "startTime" | "lengthMinutes" | "url" | "vrcUrl">;
+  preview?: boolean; zone: string; close: () => void; refresh: () => Promise<void>;
 }) {
   const [data, setData] = useState<EventDetails | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const endpoint = "/api/calendar/" + event.id;
+  const endpoint = "/api/calendar/" + event.id + (preview ? "?preview=1" : "");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,11 +65,12 @@ export function EventDialog({ event, zone, close, refresh }: {
   const full = !!data?.capacity && data.signupCount >= data.capacity;
   const status = !active ? "This event has ended." : data?.hosting ? "You’re hosting this event." : waiting ? "You’re #" + (data.position! - data.capacity) + " on the waiting list."
     : data?.position ? "You’re signed up." : message || (full ? "This event is full. You can join the waiting list." : "");
-  return <EventSheet current={current} zone={zone} close={close} footer={<>
-      {error ? <p role="alert">{error}</p> : <div role="status">{status}{data?.warning && <p>{data.warning}</p>}</div>}
+  return <EventSheet preview={preview} current={current} zone={zone} close={close} footer={<>
+      {error ? <p role="alert">{error}</p> : !preview && <div role="status">{status}{data?.warning && <p>{data.warning}</p>}</div>}
       <div className="draft-actions">
+        {current.vrcUrl && <a className="button button-ghost" href={current.vrcUrl} target="_blank" rel="noopener noreferrer"><VRChatIcon size={17}/>Open in VRChat</a>}
         {current.url && <a className="button button-ghost" href={current.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={17}/>Open in Discord</a>}
-        {active && data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : full ? "button-primary" : "event-signup")}
+        {!preview && active && data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : full ? "button-primary" : "event-signup")}
           onClick={() => void respond(data.position ? "withdraw" : "join")}>
           {busy ? "Saving…" : data.position ? "Sign off" : full ? "Join waiting list" : "Sign up"}
         </button>}
@@ -78,10 +80,12 @@ export function EventDialog({ event, zone, close, refresh }: {
       {data && <>
         {data.imageUrl?.startsWith("https://cdn.discordapp.com/") && <img className="event-poster" src={data.imageUrl} alt="Event poster" onError={e => { e.currentTarget.hidden = true; }}/>}
         <EventContent data={data}/>
-        <h3>Attending · {data.attendees.length}{data.capacity ? " / " + data.capacity : " · Unlimited"}</h3>
-        <p>{data.attendees.join(", ") || "No sign-ups yet."}</p>
-        {!!data.waiting.length && <><h3>Waiting list · {data.waiting.length}</h3><ol>{data.waiting.map((name, i) => <li key={i}>{name}</li>)}</ol></>}
-        {!!data.lengthMinutes && <a className="event-google" target="_blank" rel="noopener noreferrer" href={calendarUrl(data)}><CalendarDays size={15}/>Add to Google Calendar</a>}
+        {!preview && <>
+          <h3>Attending · {data.attendees.length}{data.capacity ? " / " + data.capacity : " · Unlimited"}</h3>
+          <p>{data.attendees.join(", ") || "No sign-ups yet."}</p>
+          {!!data.waiting.length && <><h3>Waiting list · {data.waiting.length}</h3><ol>{data.waiting.map((name, i) => <li key={i}>{name}</li>)}</ol></>}
+          {!!data.lengthMinutes && <a className="event-google" target="_blank" rel="noopener noreferrer" href={calendarUrl(data)}><CalendarDays size={15}/>Add to Google Calendar</a>}
+        </>}
       </>}
   </EventSheet>;
 }

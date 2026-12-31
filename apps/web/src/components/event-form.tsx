@@ -51,6 +51,9 @@ export function EventForm({ initial, host }: { initial?: Awaited<ReturnType<type
   const [length, setLength] = useState(String(initial?.lengthMinutes ?? (initial ? 0 : 60)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const posterInput = useRef<HTMLInputElement>(null);
+  const [posterSize, setPosterSize] = useState<number | null>(null);
+  const oversized = posterSize !== null && posterSize > posterLimit;
   const [created, setCreated] = useState<{ id: number; url: string } | null>(null);
   const requestId = useRef("");
   useEffect(() => {
@@ -161,12 +164,25 @@ export function EventForm({ initial, host }: { initial?: Awaited<ReturnType<type
       </fieldset>
       <fieldset disabled={busy}>
         <legend><ImagePlus size={19}/> Poster <small>Optional</small></legend>
-        <label>Upload an image<input name="poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif"/><small>PNG, JPEG, WebP or GIF up to 8 MB.{initial && " Leave blank to keep the current poster."}</small></label>
+        <label htmlFor="poster">Upload an image</label>
+        <div className="poster-controls">
+          <input id="poster" ref={posterInput} name="poster" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+            aria-invalid={oversized} aria-describedby={oversized ? "poster-size-error" : "poster-hint"}
+            onChange={e => setPosterSize(e.currentTarget.files?.[0]?.size ?? null)}/>
+          <button type="button" className="button button-ghost" disabled={posterSize === null} onClick={() => {
+            if (posterInput.current) posterInput.current.value = "";
+            setPosterSize(null);
+          }}>Clear</button>
+        </div>
+        <small id="poster-hint">PNG, JPEG, WebP or GIF up to 8 MB.{initial && " Leave blank to keep the current poster."}</small>
+        {oversized && <p id="poster-size-error" role="alert" className="past-warning">
+          This image is too large ({Math.ceil(posterSize * 100 / 1048576) / 100} MB). Choose an image of 8 MB or less.
+        </p>}
       </fieldset>
       <CohostPicker initial={initial} busy={busy} onSelection={initial ? undefined : setCohosts}/>
       {error && <p className="data-error" role="alert">{error}</p>}
-      <div className="draft-actions"><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Saving…" : initial ? (initial.published ? "Update published event" : "Save draft") : "Create draft"}</button>
-        {!initial && <button type="button" className="button button-ghost" disabled={busy} aria-haspopup="dialog"
+      <div className="draft-actions"><button type="submit" className="button button-primary" disabled={busy || oversized}>{busy ? "Saving…" : initial ? (initial.published ? "Update published event" : "Save draft") : "Create draft"}</button>
+        {!initial && <button type="button" className="button button-ghost" disabled={busy || oversized} aria-haspopup="dialog"
           onClick={event => setPreview(new FormData(event.currentTarget.form!))}><Eye size={17}/>Preview</button>}
         {!busy && <a className="button button-ghost" href={initial ? back : "/dashboard"}>Cancel</a>}</div>
     </form>

@@ -1,5 +1,7 @@
 import type { AnyThreadChannel } from "discord.js";
 
+export const defaultPoster = "https://cdn.discordapp.com/attachments/1414942384273227806/1442982567853949133/VRChat_2025-11-22_21-19-54.942_2160x3840.png?";
+
 const cache = new Map<string, { until: number; url: Promise<string | null> }>();
 
 function attachment(value: string | null) {

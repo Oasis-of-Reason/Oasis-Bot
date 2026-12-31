@@ -30,4 +30,4 @@ function run(args) {
 }
 run(['scripts/migrate.mjs']);
 run(['node_modules/prisma/build/index.js', 'migrate', 'diff', '--from-url', databaseUrl, '--to-schema-datamodel', 'packages/database/prisma/schema.prisma', '--exit-code']);
-run(['--conditions=react-server', '--import', 'tsx', '--test', 'tests/database.integration.test.ts', 'tests/session.integration.test.ts']);
+run(['--conditions=react-server', '--import', 'tsx', '--test', 'tests/database.integration.test.ts', 'tests/session.integration.test.ts', 'tests/vrchat-publishing.test.ts']);

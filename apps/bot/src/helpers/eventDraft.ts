@@ -27,11 +27,8 @@ import {
 	getPlatformsArray,
 	getRequirementsString,
 	toUnix,
-	setLastTitleChangeTime,
-	hasTitleChangeCooldownPassed,
-	hasVrcUpdateCooldownPassed,
-	setLastVrcUpdateTime,
 } from "./generalHelpers";
+import { checkTitleCooldown, titleChange } from "./titleCooldown";
 
 import {
 	getStandardRolesHost,
@@ -45,10 +42,11 @@ import { prisma } from "../utils/prisma";
 import { publishEvent, addHostToEventThread, syncCohostsToDatabase } from "../helpers/publishEvent";
 import { refreshPublishedCalender } from "./refreshPublishedCalender";
 import { writeLog } from "./logger";
-import { fetchMsgInThread, getVrcGroupId } from "./discordHelpers";
+import { fetchMsgInThread } from "./discordHelpers";
 import { checkEventPublishedOrDraftOnly } from "./getEventButtons";
 import { updateThreadTitle } from "./refreshEventMessages";
-import { createOrUpdateGroupEvent, isVrcCookieValid, parseAndMapArray, platformMap, subtypeImageMap, subtypeMap, VrcEventDescription } from "./vrcHelpers";
+import { publishFromDiscord } from "./vrcPublishing";
+import { EventError } from "./cohosts";
 import { track, TrackedInteraction } from "../utils/interactionSystem";
 
 const TIMEOUT_EXTRA_LONG = 600_000;
@@ -189,7 +187,7 @@ export const buildDraftEmbed = (event: EventData) => {
 	return embed;
 };
 
-export function editButtons(id?: string, published?: boolean, hasCohosts: boolean = false) {
+export function editButtons(id?: string, published?: boolean, hasCohosts: boolean = false, vrchat = false) {
 	return [
 		new ActionRowBuilder<ButtonBuilder>().addComponents(
 			new ButtonBuilder().setCustomId("edit_title").setLabel("Edit Title").setStyle(ButtonStyle.Secondary),
@@ -226,7 +224,7 @@ export function editButtons(id?: string, published?: boolean, hasCohosts: boolea
 		published ?
 			new ActionRowBuilder<ButtonBuilder>().addComponents(
 				new ButtonBuilder().setCustomId("publish_event").setLabel("🔧 Update Published Event").setStyle(ButtonStyle.Success),
-				new ButtonBuilder().setCustomId("vrc_publish_event").setLabel("(Re)publish to VRChat").setStyle(ButtonStyle.Success),
+				...(vrchat ? [new ButtonBuilder().setCustomId("vrc_publish_event").setLabel("(Re)publish to VRChat").setStyle(ButtonStyle.Success)] : []),
 				new ButtonBuilder().setCustomId("change_host").setLabel("Change Host").setStyle(ButtonStyle.Success),
 			) :
 			new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -338,7 +336,7 @@ export async function handleDraftButton(
 		const hasCohosts = !!event.cohosts?.trim();
 		await message.edit({
 			embeds: [buildDraftEmbed(event)],
-			components: editButtons(message.id, published, hasCohosts)
+			components: editButtons(message.id, published, hasCohosts, event.type === "VRCHAT")
 		});
 	};
 
@@ -427,9 +425,10 @@ export async function handleDraftButton(
 
 		/* ───────────── Title ───────────── */
 		case "edit_title":
-			if (!(await hasTitleChangeCooldownPassed(event.id))) {
+			try { checkTitleCooldown(latest.lastTitleChangeTime); }
+			catch (error) {
 				return ix.reply({
-					content: "5 min cooldown for title change has not passed.",
+					content: error instanceof EventError ? error.message : "Please try again later.",
 					flags: MessageFlags.Ephemeral
 				});
 			}
@@ -441,9 +440,15 @@ export async function handleDraftButton(
 				"New Title",
 				event.title,
 				async (val) => {
-					event.title = val || event.title;
-					await setLastTitleChangeTime(event.id);
-					await updateDraftByMsgId(message.id, { title: event.title });
+					const title = val.trim();
+					if (!title || title === event.title) return;
+					const change = titleChange(true);
+					const saved = await prisma.event.updateMany({
+						where: { id: event.id, draftThreadMessageId: message.id, ...change.where },
+						data: { title, ...change.data },
+					});
+					if (!saved.count) throw new Error("The title changed recently. Wait five minutes before renaming it again.");
+					event.title = title;
 					await updateThreadTitle(
 						interaction.client,
 						interaction.channelId,
@@ -784,7 +789,7 @@ export async function handleDraftButton(
 
 			const published = await checkEventPublishedOrDraftOnly(message.id);
 			const hasCohosts = !!event.cohosts?.trim();
-			await message.edit({ embeds: [buildDraftEmbed(event)], components: editButtons(message.id, published, hasCohosts) });
+			await message.edit({ embeds: [buildDraftEmbed(event)], components: editButtons(message.id, published, hasCohosts, event.type === "VRCHAT") });
 			await ix.followUp({ content: "✅ Poster updated!", flags: MessageFlags.Ephemeral });
 			break;
 		}
@@ -827,57 +832,20 @@ export async function handleDraftButton(
 			);
 			break;
 
-		case "vrc_publish_event":
-			writeLog(`Starting VRChat publish for event ${event.id}`);
-			if (!(await hasVrcUpdateCooldownPassed(event.id))) {
-				return ix.reply({ content: "5 min cooldown for VRC update has not passed.", flags: MessageFlags.Ephemeral });
+		case "vrc_publish_event": {
+			await ix.deferReply({ ephemeral: true });
+			try {
+				const result = await publishFromDiscord(member, event.id);
+				event.vrcCalenderEventId = result.vrcCalenderEventId;
+				event.vrcGroupId = result.vrcGroupId;
+				event.vrcImageId = result.vrcImageId;
+				await rerender().catch(() => writeLog("Could not refresh Discord draft for event " + event.id));
+				await ix.editReply("Published to VRChat: " + result.link);
+			} catch (error) {
+				await ix.editReply(error instanceof EventError ? error.message : "Check the VRChat calendar before retrying.");
 			}
-			await ix.deferUpdate();
-			await setLastVrcUpdateTime(event.id);
-
-			const guild = interaction.guild!;
-			const guildConfig = await prisma.guildConfig.findUnique({
-				where: { id: guild.id },
-				select: { vrcLoginToken: true }
-			});
-			const groupId = await getVrcGroupId(guild.id);
-			if (!groupId || !guildConfig?.vrcLoginToken) {
-				return ix.followUp("❌ VRChat setup missing. Tell an admin.");
-			}
-
-			const valid = await isVrcCookieValid(guildConfig.vrcLoginToken);
-			if (!valid) return ix.followUp("❌ VRChat session invalid. Tell an admin.");
-
-			const eventDesc = new VrcEventDescription(
-				event.title,
-				event.vrcDescription || event.description || "",
-				subtypeMap[event.subtype.toLowerCase()],
-				event.startTime.toISOString(),
-				event.lengthMinutes || 60,
-				event.vrcImageId || subtypeImageMap[event.subtype.toLowerCase()],
-				parseAndMapArray(event.platforms, platformMap),
-				event.vrcSendNotification || false,
-				15, 10
-			);
-
-			const createdOrUpdated = await createOrUpdateGroupEvent(
-				guildConfig.vrcLoginToken,
-				groupId,
-				eventDesc,
-				event.vrcCalenderEventId || undefined
-			);
-			event.vrcCalenderEventId = createdOrUpdated?.id;
-			event.vrcGroupId = groupId;
-
-			await prisma.event.update({
-				where: { id: event.id },
-				data: { vrcCalenderEventId: createdOrUpdated?.id, vrcGroupId: groupId }
-			});
-			writeLog(`VRChat event published: ${event.id}, eventId=${event.vrcCalenderEventId}`);
-
-			await rerender();
-			await ix.followUp({ content: "✅ Event (re)published to VRChat!", flags: MessageFlags.Ephemeral });
 			break;
+		}
 
 		/* ───────────── Select-Based Updates ───────────── */
 		case "edit_type":
@@ -1107,7 +1075,7 @@ export async function restoreEventDraftCollectors(guild: Guild, draft: any) {
 		if (!msg.components?.length || !msg.embeds?.length) {
 			const hasCohosts = !!eventData.cohosts?.trim();
 			console.log(`Restoring draft message components for event ${ev.id}.HostId is ${ev.hostId}, Published: ${await checkEventPublishedOrDraftOnly(msg.id)}, Has cohosts: ${hasCohosts}`);
-			await msg.edit({ embeds: [buildDraftEmbed(eventData)], components: editButtons(undefined, false, hasCohosts) });
+			await msg.edit({ embeds: [buildDraftEmbed(eventData)], components: editButtons(undefined, ev.published, hasCohosts, ev.type === "VRCHAT") });
 		}
 	} catch { }
 

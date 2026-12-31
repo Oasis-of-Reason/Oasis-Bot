@@ -8,12 +8,10 @@ export async function hostedPage(scope: { guildId: string; hostId: string }, pub
   // Rank before paging so a newly published or duplicated event can open on its own page.
   const rows = await db.$queryRaw<{ id: number; total: bigint; pageNo: bigint }[]>`
     WITH scoped AS (
-      SELECT id, startTime, TIMESTAMPADD(MINUTE, COALESCE(lengthMinutes, 0), startTime) <= ${new Date()} AS ended
+      SELECT id, CASE WHEN published THEN publishedAt ELSE createdAt END AS listedAt
       FROM Event WHERE guildId = ${scope.guildId} AND hostId = ${scope.hostId} AND published = ${published}
     ), numbered AS (
-      SELECT id, ROW_NUMBER() OVER (ORDER BY ended,
-        CASE WHEN NOT ended THEN startTime END ASC, CASE WHEN NOT ended THEN id END ASC,
-        startTime DESC, id DESC) AS pos
+      SELECT id, ROW_NUMBER() OVER (ORDER BY listedAt DESC, id DESC) AS pos
       FROM scoped
     ), pages AS (
       SELECT id, pos, (pos - 1) DIV ${eventsPerPage} + 1 AS pageNo FROM numbered

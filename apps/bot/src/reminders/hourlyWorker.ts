@@ -1,3 +1,4 @@
+import { sweepVrcPosters } from "../helpers/vrcPublishing";
 import {
 	Client,
 	Guild
@@ -40,6 +41,7 @@ async function runOnce(client: Client) {
 	console.log(`⏱️ Hourly worker running at ${now.toISOString()}`);
 	try {
 		for (const [, guild] of client.guilds.cache) {
+			void sweepVrcPosters(guild.id);
 			const result = await removeExpiredOasisPremiumRoles(guild, oasisPremiumId);
 			if (result.rolesRemoved > 0) {
 				console.log(

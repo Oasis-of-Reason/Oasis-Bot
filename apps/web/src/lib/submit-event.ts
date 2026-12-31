@@ -45,10 +45,12 @@ export async function submitEvent(request: Request, target: string) {
     const result = await response.json();
     if (!response.ok) return reply({ error: result.error || "Draft creation failed." }, response.status);
     if (lookup) return reply({ members: result.members, hostId: user.userId }, 200);
+    if (target.endsWith("/vrchat")) return reply({ id: result.id }, 200);
     if (target.endsWith("/delete") && result.deleted === true) return reply(result, 200);
     if (!/^\d{17,20}$/.test(result.threadId)) throw Error("Invalid thread");
     return reply({ id: result.id, url: "https://discord.com/channels/" + getConfig().guildId + "/" + result.threadId }, 201);
   } catch {
+    if (target.endsWith("/vrchat")) return reply({ error: "Check the VRChat calendar before retrying." }, 503);
     if (lookup) return reply({ error: "Unable to reach Discord. Try again." }, 503);
     return reply({ error: "Couldn’t confirm the event change. Check Discord before retrying." }, 503);
   }

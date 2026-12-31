@@ -33,6 +33,18 @@ test("database integration: guild isolation, published visibility, cookies and l
     await admin.cookies.deleteMany({ where: { id: { in: [guild, otherGuild] } } });
     const description = "花札 🃏\n馬鹿っ花・こいこい";
     const first = await bot.event.create({ data: { ...data, description } });
+    const { checkTitleCooldown, titleChange } = await import("../apps/bot/src/helpers/titleCooldown");
+    const rename = (title: string, elapsed: number) => {
+      const change = titleChange(true, new Date(+now + elapsed));
+      return bot.event.updateMany({ where: { id: first.id, ...change.where }, data: { title, ...change.data } });
+    };
+    const race = await Promise.all([rename("First rename", 0), rename("Second rename", 0)]);
+    assert.equal(race[0].count + race[1].count, 1);
+    assert.throws(() => checkTitleCooldown(now, +now + 299999), /five minutes/);
+    assert.equal((await rename("Too soon", 299999)).count, 0);
+    const unchanged = titleChange(false);
+    assert.equal((await bot.event.updateMany({ where: { id: first.id, ...unchanged.where }, data: { description, ...unchanged.data } })).count, 1);
+    assert.equal((await rename(data.title, 300000)).count, 1);
     for (const client of [bot, website]) {
       const stored = await client.event.findUniqueOrThrow({ where: { id: first.id }, select: { description: true } });
       assert.equal(stored.description, description, "Event text must survive a full Unicode round trip");
@@ -156,14 +168,18 @@ test("database integration: guild isolation, published visibility, cookies and l
     const past = await admin.event.create({ data: { ...data, ...scope, startTime: new Date(0) } });
     await admin.event.createMany({ data: Array.from({ length: 40 }, () =>
       ({ ...data, ...scope, startTime: new Date(Date.now() + 86400000) })) });
-    await admin.event.create({ data: { ...data, ...scope, published: false } });
+    const newestDraft = await admin.event.create({ data: { ...data, ...scope, published: false, createdAt: now, startTime: new Date(0) } });
+    const olderDraft = await admin.event.create({ data: { ...data, ...scope, published: false, createdAt: new Date(0), startTime: new Date(Date.now() + 86400000) } });
     const a = await page(0), b = await page(2), c = await page(999);
     assert.equal(a.ids.length, 20);
     assert.equal(b.ids.length, 20);
     assert.equal(new Set([...a.ids, ...b.ids]).size, 40);
     assert.deepEqual(c, { page: 3, total: 41, ids: [past.id] });
     assert.deepEqual(await page(1, past.id), c);
-    assert.equal((await hostedPage(scope, false, 1, undefined, website)).total, 1);
+    await admin.event.update({ where: { id: past.id }, data: { publishedAt: now } });
+    assert.equal((await page(3, past.id)).ids[0], past.id);
+    assert.equal((await page(1)).ids[0], past.id);
+    assert.deepEqual((await hostedPage(scope, false, 1, undefined, website)).ids, [newestDraft.id, olderDraft.id]);
     await admin.event.delete({ where: { id: past.id } });
     assert.equal((await page(3)).page, 2);
   } finally {

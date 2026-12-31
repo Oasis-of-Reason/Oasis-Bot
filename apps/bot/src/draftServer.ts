@@ -42,7 +42,7 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     };
     const hostId = String(req.headers["x-host-id"] || "");
     const requestId = String(req.headers["x-request-id"] || "");
-    const attendance = /^\/attendance\/([1-9]\d{0,9})\/(details|join|withdraw)$/.exec(req.url ?? "");
+    const attendance = /^\/attendance\/([1-9]\d{0,9})\/(details|preview|join|withdraw)$/.exec(req.url ?? "");
     const lookup = req.url === "/drafts/cohosts";
     const leaderboard = req.url === "/cookies/leaderboard";
     const premium = /^\/premium\/(\d{1,15})$/.exec(req.url ?? "");
@@ -50,8 +50,8 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     const groupInstances = req.url === "/vrchat/instances";
     const health = req.url === "/admin/health";
     const login = req.url === "/admin/vrchat";
-    const readOnly = health || groupInstances || !!browse || leaderboard || lookup || attendance?.[2] === "details";
-    const target = /^\/drafts\/([1-9]\d{0,9})\/(edit|publish|duplicate|delete)$/.exec(req.url ?? "");
+    const readOnly = health || groupInstances || !!browse || leaderboard || lookup || attendance?.[2] === "details" || attendance?.[2] === "preview";
+    const target = /^\/drafts\/([1-9]\d{0,9})\/(edit|publish|vrchat|duplicate|delete)$/.exec(req.url ?? "");
     if (req.method !== "POST" || (req.url !== "/drafts" && !target && !readOnly && !attendance && !premium && !login) || req.headers.authorization !== "Bearer " + secret ||
         !/^\d{17,20}$/.test(hostId) || !/^[a-f0-9-]{36}$/.test(requestId) || !guildId) return reply(403, {});
     const key = hostId + ":" + req.url + ":" + requestId;
@@ -105,6 +105,10 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
         if (!member) return reply(403, { error: "Discord server membership required." });
         const id = Number(attendance[1]);
         if (id > 2147483647) return reply(404, { error: "Event not found." });
+        if (attendance[2] === "preview") {
+          if (!roles.some(id => id && member.roles.cache.has(id))) return reply(403, { error: "An Event Host role or higher is required." });
+          return reply(200, await eventDetails(member, id, true));
+        }
         const warning = attendance[2] === "details" ? undefined : await changeAttendance(member, id, attendance[2] === "join");
         return reply(200, { ...await eventDetails(member, id), warning });
       }

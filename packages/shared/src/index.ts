@@ -29,6 +29,13 @@ export function eventLink(guildId: string, event: { publishedThreadId: string | 
   return null;
 }
 
+export function vrcEventLink(event: { vrcGroupId: string | null; vrcCalenderEventId: string | null }): string | null {
+  const { vrcGroupId, vrcCalenderEventId } = event;
+  if (!/^grp_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(vrcGroupId ?? "") ||
+      !/^cal_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(vrcCalenderEventId ?? "")) return null;
+  return `https://vrchat.com/home/group/${vrcGroupId}/calendar/${vrcCalenderEventId}`;
+}
+
 export const vrPlatforms = ["PCVR", "Android"] as const;
 
 export function parsePlatforms(value: string | null) {
@@ -41,6 +48,7 @@ export function parsePlatforms(value: string | null) {
 }
 
 export interface CalendarEvent {
+  vrcUrl?: string | null;
   platforms?: string[];
   requirements?: string | null;
   participation?: "host" | "cohost" | "signup";

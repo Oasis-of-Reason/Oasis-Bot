@@ -16,6 +16,7 @@ for (const migration of [
   '20251026142156_init', '20251113154201_init', '20251203175453_init',
   '20251203211746_init', '20251210191901_init', '20261212000000_reconcile_bot_schema',
   '20261212000100_website_sessions', '20261212000200_event_types_and_index',
+  '20261231110000_vrc_event_posters',
 ]) {
   const file = path.join(root, 'packages/database/prisma/migrations', migration, 'migration.sql');
   if (!readFileSync(file, 'utf8').trim()) throw new Error(`Empty migration file: ${file}`);
@@ -27,7 +28,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 const { PrismaClient } = await import('@prisma/client');
 const db = new PrismaClient();
 try {
-  for (const table of ['GuildConfig', 'temporary_voice_channels', 'User', 'UserEventReminder', 'UserSelfReminder', 'Cookies', 'CookiesUser', 'Event', 'CohostsOnEvent', 'EventSignUps', 'InterestedSignUps']) {
+  for (const table of ['GuildConfig', 'VrcEventPoster', 'temporary_voice_channels', 'User', 'UserEventReminder', 'UserSelfReminder', 'Cookies', 'CookiesUser', 'Event', 'CohostsOnEvent', 'EventSignUps', 'InterestedSignUps']) {
     await db.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON oasisbot.\`${table}\` TO 'oasis_bot'@'%'`);
   }
   for (const table of ['Event', 'EventSignUps', 'CookiesUser']) {

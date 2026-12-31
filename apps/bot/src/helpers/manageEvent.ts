@@ -1,3 +1,5 @@
+import { publishVrcLocked } from "./vrcPublishing";
+import { checkTitleCooldown, titleChange } from "./titleCooldown";
 import { duplicateEvent, removeEvent } from "./eventCopies";
 import type { Client, Guild, TextChannel } from "discord.js";
 import { prisma } from "@oasis/database";
@@ -18,6 +20,16 @@ export async function manageEvent(client: Client, guild: Guild, hostId: string, 
     if (!event) throw new EventError(404, "Event not found.");
     const conflict = () => new EventError(409, "This event changed. Refresh My Events and review the latest version.");
     if (event.updatedAt.toISOString() !== form.get("version")) throw conflict();
+    if (action === "vrchat") {
+      const result = await publishVrcLocked(guild, event);
+      const thread = await fetchThread(guild, event.draftThreadId).catch(() => null);
+      const message = thread && await fetchMsgInThread(thread, event.draftThreadMessageId).catch(() => null);
+      if (message) {
+        const current = { ...event, ...result };
+        await message.edit({ embeds: [buildDraftEmbed(draftData(current))] }).catch(() => null);
+      }
+      return { id, vrcUrl: result.link };
+    }
     if (action === "delete") {
       if (!canDelete) throw new EventError(403, "Only moderators and admins can delete events.");
       if (form.get("confirmDelete") !== String(id)) throw new EventError(400, "Confirm the event you want to delete.");
@@ -47,6 +59,8 @@ export async function manageEvent(client: Client, guild: Guild, hostId: string, 
       let input;
       try { input = parseDraft(form, event.startTime.toISOString()); }
       catch { throw new EventError(400, "Check your event fields and start time."); }
+      const renaming = input.title !== event.title;
+      if (renaming) checkTitleCooldown(event.lastTitleChangeTime);
       const previous = event.cohosts.map(row => row.userId);
       const cohosts = await validateCohosts(guild, hostId, form, previous);
       const added = cohosts.filter(id => !previous.includes(id));
@@ -60,9 +74,10 @@ export async function manageEvent(client: Client, guild: Guild, hostId: string, 
         imageUrl = url;
       }
       const current = await prisma.$transaction(async tx => {
+        const title = titleChange(renaming);
         const saved = await tx.event.updateMany({
-          where: { ...where, updatedAt, published: event.published },
-          data: { ...input, imageUrl, platforms: JSON.stringify(input.platforms) },
+          where: { ...where, updatedAt, published: event.published, ...title.where },
+          data: { ...input, ...title.data, imageUrl, platforms: JSON.stringify(input.platforms) },
         });
         if (!saved.count) throw conflict();
         if (removed.length) await tx.cohostsOnEvent.deleteMany({ where: { eventId: id, userId: { in: removed } } });
@@ -87,7 +102,7 @@ export async function manageEvent(client: Client, guild: Guild, hostId: string, 
     const current = await prisma.event.findFirstOrThrow({ where, include: { cohosts: true } });
     const sync = [];
     if (message) sync.push(message.edit({
-      embeds: [buildDraftEmbed(draftData(current))], components: editButtons(message.id, current.published, current.cohosts.length > 0),
+      embeds: [buildDraftEmbed(draftData(current))], components: editButtons(message.id, current.published, current.cohosts.length > 0, current.type === "VRCHAT"),
     }));
     if (current.published) sync.push(refreshPublishedCalender(client, guild.id, publishing));
     const results = await Promise.allSettled(sync);

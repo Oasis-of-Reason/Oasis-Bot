@@ -1,7 +1,7 @@
 import { eventPoster } from "./eventPoster";
 import type { GuildMember } from "discord.js";
 import { getActiveEventIds, prisma } from "@oasis/database";
-import { eventLink, parsePlatforms, eventsPerPage, type BrowseEvent, type EventPage } from "@oasis/shared";
+import { vrcEventLink, eventLink, parsePlatforms, eventsPerPage, type BrowseEvent, type EventPage } from "@oasis/shared";
 import { memberNameLookup, visibleThread } from "./attendance";
 
 export async function browseEvents(member: GuildMember, requested: number, filter: string, upcoming = false): Promise<EventPage> {
@@ -22,7 +22,7 @@ export async function browseEvents(member: GuildMember, requested: number, filte
       id: true, guildId: true, hostId: true, title: true, type: true, subtype: true, activity: true, requirements: true, platforms: true,
       startTime: true, lengthMinutes: true, publishedAt: true, capacityCap: true,
       publishedChannelId: true, publishedChannelMessageId: true, publishedThreadId: true, publishedThreadMessageId: true,
-      imageUrl: true, description: true,
+      imageUrl: true, description: true, vrcGroupId: true, vrcCalenderEventId: true,
       cohosts: { where: { userId: member.id }, select: { id: true }, take: 1 },
       signups: { where: { userId: member.id }, select: { id: true }, take: 1 },
       _count: { select: { signups: true } },
@@ -40,6 +40,7 @@ export async function browseEvents(member: GuildMember, requested: number, filte
       startTime: row.startTime.toISOString(), lengthMinutes: row.lengthMinutes,
       publishedAt: row.publishedAt?.toISOString() ?? null, capacity: row.capacityCap,
       signupCount: row._count.signups, participation, accessible: !!thread,
+      vrcUrl: thread ? vrcEventLink(row) : null,
       url: thread ? eventLink(guildId, row) : null,
       host: thread ? await name(row.hostId) : null,
       description: thread ? row.description : null,

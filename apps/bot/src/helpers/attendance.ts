@@ -1,7 +1,7 @@
 import { eventPoster } from "./eventPoster";
 import { ChannelType, type GuildMember } from "discord.js";
 import { prisma } from "@oasis/database";
-import { eventLink, parsePlatforms, isActiveEvent, type EventDetails } from "@oasis/shared";
+import { vrcEventLink, eventLink, parsePlatforms, isActiveEvent, type EventDetails } from "@oasis/shared";
 import { EventError } from "./cohosts";
 import { emojiMapRequirements } from "./generalConstants";
 import { ensureUserReminderDefaults } from "./generalHelpers";
@@ -10,17 +10,21 @@ import { refreshPublishedCalender } from "./refreshPublishedCalender";
 
 const unavailable = () => new EventError(404, "This event is no longer available.");
 
-async function accessibleEvent(member: GuildMember, id: number) {
+async function accessibleEvent(member: GuildMember, id: number, preview = false) {
   const event = await prisma.event.findFirst({
-    where: { id, guildId: member.guild.id, published: true },
+    where: { id, guildId: member.guild.id, published: !preview, ...(preview && { hostId: member.id }) },
     include: {
       signups: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       cohosts: { orderBy: { id: "asc" } },
     },
   });
-  if (!event?.publishedThreadId) throw unavailable();
-  const thread = await visibleThread(member, event);
-  return { event, thread };
+  if (!event) throw unavailable();
+  const source = preview ? {
+    guildId: event.guildId, publishedThreadId: event.draftThreadId, publishedChannelId: event.draftChannelId,
+    publishedThreadMessageId: event.draftThreadMessageId, publishedChannelMessageId: null, imageUrl: event.imageUrl,
+  } : event;
+  const thread = await visibleThread(member, source);
+  return { event, thread, source };
 }
 
 export async function visibleThread(member: GuildMember, event: {
@@ -51,8 +55,8 @@ export function memberNameLookup(guild: GuildMember["guild"]) {
   };
 }
 
-export async function eventDetails(member: GuildMember, id: number): Promise<EventDetails> {
-  const { event, thread } = await accessibleEvent(member, id);
+export async function eventDetails(member: GuildMember, id: number, preview = false): Promise<EventDetails> {
+  const { event, thread, source } = await accessibleEvent(member, id, preview);
   const guild = member.guild;
   const name = memberNameLookup(guild);
   const [host, cohosts, names] = await Promise.all([
@@ -65,9 +69,9 @@ export async function eventDetails(member: GuildMember, id: number): Promise<Eve
     id, title: event.title, type: event.type, subtype: event.subtype, activity: event.activity,
     description: event.description, scope: event.scope, platforms: parsePlatforms(event.platforms),
     requirements: emojiMapRequirements[event.requirements?.toLowerCase() ?? ""]?.label ?? event.requirements,
-    community: event.community, communityLink: event.communityLink, imageUrl: await eventPoster(thread, event),
+    community: event.community, communityLink: event.communityLink, imageUrl: await eventPoster(thread, source),
     startTime: event.startTime.toISOString(), lengthMinutes: event.lengthMinutes,
-    publishedAt: event.publishedAt?.toISOString() ?? null, url: eventLink(guild.id, event),
+    publishedAt: event.publishedAt?.toISOString() ?? null, url: eventLink(guild.id, source), vrcUrl: preview ? null : vrcEventLink(event),
     host, cohosts, capacity, signupCount: names.length,
     attendees: names.slice(0, limit), waiting: names.slice(limit),
     hosting: member.id === event.hostId || event.cohosts.some(c => c.userId === member.id),

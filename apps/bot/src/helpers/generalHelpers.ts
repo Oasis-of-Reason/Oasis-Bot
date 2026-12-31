@@ -106,33 +106,6 @@ export function splitArray<T>(arr: T[], maxFirst: number): [T[], T[]] {
 export const toUnix = (d: Date) => Math.floor(d.getTime() / 1000);
 
 
-export async function setLastTitleChangeTime(eventId: number): Promise<void> {
-	await prisma.event.update({
-		where: { id: eventId },
-		data: { lastTitleChangeTime: new Date() },
-	});
-}
-
-export async function hasTitleChangeCooldownPassed(
-	eventId: number,
-	minutes: number = 5
-): Promise<boolean> {
-	const event = await prisma.event.findUnique({
-		where: { id: eventId },
-		select: { lastTitleChangeTime: true },
-	});
-
-	if (!event?.lastTitleChangeTime) {
-		// No timestamp stored → treat as "cooldown passed"
-		return true;
-	}
-
-	const elapsedMs = Date.now() - event.lastTitleChangeTime.getTime();
-	const requiredMs = minutes * 60 * 1000;
-
-	return elapsedMs >= requiredMs;
-}
-
 export async function setLastVrcUpdateTime(eventId: number): Promise<void> {
 	await prisma.event.update({
 		where: { id: eventId },

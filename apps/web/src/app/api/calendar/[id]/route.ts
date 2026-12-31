@@ -1,3 +1,4 @@
+import { canHost } from "@oasis/shared";
 import { randomUUID } from "node:crypto";
 import { getSession } from "@/lib/session";
 import { isSameOrigin } from "@/lib/security";
@@ -8,12 +9,14 @@ const reply = (data: object, status: number) => Response.json(data, { status, he
 
 async function attendance(request: Request, context: Context) {
   const { id } = await context.params;
-  const action = request.method === "GET" ? "details" : new URL(request.url).searchParams.get("action");
+  const params = new URL(request.url).searchParams;
+  const action = request.method === "GET" ? (params.get("preview") === "1" ? "preview" : "details") : params.get("action");
   if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647) return reply({ error: "Event not found." }, 404);
   if (request.method !== "GET" && (!isSameOrigin(request.headers.get("origin"), getPublicOrigin())
     || (action !== "join" && action !== "withdraw"))) return reply({ error: "Invalid request." }, 403);
   const user = await getSession();
   if (!user) return reply({ error: "Please sign in again." }, 401);
+  if (action === "preview" && !canHost(user.role)) return reply({ error: "Event Host access required." }, 403);
   try {
     const { origin, secret } = getBotConfig();
     const response = await fetch(origin + "/attendance/" + id + "/" + action, {
