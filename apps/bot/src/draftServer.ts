@@ -3,6 +3,7 @@ import { instanceFeed } from "./helpers/groupInstances";
 import { vrchatAdmin } from "./helpers/botHealth";
 import { purchasePremium } from "./helpers/premium";
 import { cookieLeaderboard } from "./helpers/cookieLeaderboard";
+import { claimDailyCookies } from "./helpers/dailyCookies";
 import { changeAttendance, eventDetails } from "./helpers/attendance";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -32,7 +33,8 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
   const guildId = process.env.OASIS_GUILD_ID!;
   const instances = instanceFeed(guildId);
   const vrchat = vrchatAdmin(guildId);
-  const roles = ["EVENT_HOST", "COMMUNITY_GUIDE", "MODERATOR", "ADMIN"].map(r => process.env["ROLE_" + r + "_ID"]).filter(Boolean);
+  const teamRoles = [process.env.ROLE_COMMUNITY_GUIDE_ID, process.env.ROLE_MODERATOR_ID, process.env.ROLE_ADMIN_ID];
+  const roles = [process.env.ROLE_EVENT_HOST_ID, ...teamRoles];
   const completed = new Map<string, Awaited<ReturnType<typeof manageEvent>>>();
   const busy = new Set<string>();
   return createServer(async (req, res) => {
@@ -45,6 +47,7 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     const attendance = /^\/attendance\/([1-9]\d{0,9})\/(details|preview|join|withdraw)$/.exec(req.url ?? "");
     const lookup = req.url === "/drafts/cohosts";
     const leaderboard = req.url === "/cookies/leaderboard";
+    const daily = req.url === "/cookies/daily";
     const premium = /^\/premium\/(\d{1,15})$/.exec(req.url ?? "");
     const browse = /^\/browse\/([1-9]\d{0,8})\/(all|discord|vrchat|cinema)(\/upcoming)?$/.exec(req.url ?? "");
     const groupInstances = req.url === "/vrchat/instances";
@@ -52,7 +55,7 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
     const login = req.url === "/admin/vrchat";
     const readOnly = health || groupInstances || !!browse || leaderboard || lookup || attendance?.[2] === "details" || attendance?.[2] === "preview";
     const target = /^\/drafts\/([1-9]\d{0,9})\/(edit|publish|vrchat|duplicate|delete)$/.exec(req.url ?? "");
-    if (req.method !== "POST" || (req.url !== "/drafts" && !target && !readOnly && !attendance && !premium && !login) || req.headers.authorization !== "Bearer " + secret ||
+    if (req.method !== "POST" || (req.url !== "/drafts" && !target && !readOnly && !attendance && !premium && !login && !daily) || req.headers.authorization !== "Bearer " + secret ||
         !/^\d{17,20}$/.test(hostId) || !/^[a-f0-9-]{36}$/.test(requestId) || !guildId) return reply(403, {});
     const key = hostId + ":" + req.url + ":" + requestId;
     if (!readOnly && busy.has(hostId)) return reply(409, { error: "Another change is in progress." });
@@ -67,8 +70,10 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
       }
       const member = await guild.members.fetch({ user: hostId, force: true }).catch(() => null);
       if (health || login) {
-        const admin = process.env.ROLE_ADMIN_ID;
-        if (!admin || !member || member.pending || !member.roles.cache.has(admin)) return reply(403, { error: "Admin role required." });
+        const allowed = login ? [process.env.ROLE_ADMIN_ID] : teamRoles;
+        if (!member || member.pending || !allowed.some(id => id && member.roles.cache.has(id))) {
+          return reply(403, { error: login ? "Admin role required." : "Team access required." });
+        }
         if (health) {
           const state = await vrchat.status();
           return reply(200, {
@@ -83,6 +88,10 @@ export function startDraftServer(client: Client, port = 3210, address = "0.0.0.0
         }
         if (code && !/^\d{6}$/.test(code)) return reply(400, { error: "Enter a six-digit code." });
         return reply(200, await vrchat.login(hostId, code));
+      }
+      if (daily) {
+        if (!member || member.pending) return reply(403, { error: "Discord server membership required." });
+        return reply(200, await claimDailyCookies(guild.id, member.id));
       }
       if (premium) {
         if (!member) return reply(403, { error: "Discord server membership required." });

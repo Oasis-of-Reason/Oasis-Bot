@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { serviceInfo } from "@oasis/shared";
+import { canViewTeam, serviceInfo } from "@oasis/shared";
 import { getSession } from "@/lib/session";
 import { getBotConfig, getPublicOrigin } from "@/lib/config";
 import { isSameOrigin } from "@/lib/security";
@@ -13,7 +13,8 @@ async function adminRequest(request: Request) {
   if (login && !isSameOrigin(request.headers.get("origin"), getPublicOrigin())) return json({ error: "Forbidden" }, 403);
   const user = await getSession();
   if (!user) return json({ error: "Sign in again." }, 401);
-  if (user.role !== "Admin") return json({ error: "Admin role required." }, 403);
+  if (!canViewTeam(user.role)) return json({ error: "Team access required." }, 403);
+  if (login && user.role !== "Admin") return json({ error: "Admin role required." }, 403);
   let code: string | undefined;
   if (login) {
     if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return json({ error: "Invalid request." }, 415);
@@ -29,7 +30,7 @@ async function adminRequest(request: Request) {
       headers: { authorization: "Bearer " + secret, "x-host-id": user.userId, "x-request-id": randomUUID() },
       body: code,
     });
-    if (result.status === 403) return json({ error: "Couldn’t verify Admin access with the bot." }, 403);
+    if (result.status === 403) return json({ error: "Couldn’t verify access with the bot." }, 403);
     const data = await result.json();
     if (login) {
       if (!result.ok) return json({ error: data.error || "Login failed." }, result.status);

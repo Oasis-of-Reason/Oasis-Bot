@@ -3,6 +3,26 @@
 .brand{display:inline-flex;align-items:center;gap:.7rem;color:#e2d4fa;flex-shrink:0}.brand>span{font-size:1.75rem;font-weight:700;letter-spacing:-1.4px;line-height:1.1}.brand-caption{display:block;font-size:.66rem;font-weight:400;letter-spacing:1.2px;color:#b6aec7;margin-top:.22rem}.landing{position:relative;min-height:100svh;min-height:100dvh;isolation:isolate;display:flex;flex-direction:column;background:var(--bg)}.site-header{flex-shrink:0;background:#0d0f18;border-bottom:1px solid var(--border)}.landing-body{display:flex;flex:1;padding:0 5%}
 .site-header,.member-header{position:sticky;top:0;z-index:20}
 .landing-footer{position:sticky;bottom:0;z-index:15}
+.lazu-claim{
+  display:block;margin:1rem auto 0;padding:.75rem 1rem;cursor:pointer;
+  border:1px solid #c6a6ff;border-radius:1rem;background:#64429b;color:#fff;
+  font-weight:600;font-size:.88rem;line-height:1.4;text-align:center;text-wrap:balance;
+  box-shadow:0 4px 16px #09071f55;
+}
+.lazu-claim:hover:enabled{background:#7852b6}
+.lazu-claim:disabled{background:#302544;border-color:#8265a6;color:#e7dafa;cursor:default}
+@media (min-width:1040px) and (min-height:480px){
+  .lazu-claim{
+    --gutter:max(5%, calc(50% - 550px));
+    position:fixed;z-index:14;left:max(8px, calc(var(--gutter) - 160px));
+    bottom:calc(2.325rem + clamp(5vw, 50vw - 550px, 128px) + 16px);
+    width:clamp(136px, calc(var(--gutter) - 12px), 156px);margin:0;padding:.7rem .45rem;
+  }
+  .lazu-claim::after{
+    content:"";position:absolute;left:clamp(15px, calc(25vw - 288px), 86px);bottom:-7px;width:12px;height:12px;
+    transform:rotate(45deg);background:inherit;border:inherit;border-top:0;border-left:0;
+  }
+}
 @media (width > 640px){
   .landing-footer::before{
     /* Match the 5% side padding and the centred 1100px content column. */

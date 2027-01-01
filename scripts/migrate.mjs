@@ -17,6 +17,7 @@ for (const migration of [
   '20251203211746_init', '20251210191901_init', '20261212000000_reconcile_bot_schema',
   '20261212000100_website_sessions', '20261212000200_event_types_and_index',
   '20261231110000_vrc_event_posters',
+  '20270101000000_daily_lazu_cookies',
 ]) {
   const file = path.join(root, 'packages/database/prisma/migrations', migration, 'migration.sql');
   if (!readFileSync(file, 'utf8').trim()) throw new Error(`Empty migration file: ${file}`);

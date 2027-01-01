@@ -105,6 +105,7 @@ model CookiesUser {
   guildId           String
   userId            String   // Discord user ID
   lastCookieAttempt DateTime
+  lastLazuClaim     DateTime? @db.Date
   cookies           Int      @default(0)
   mostCookiesLost   Int      @default(0)
   oasisPremiumExpiration   DateTime  @default(now())

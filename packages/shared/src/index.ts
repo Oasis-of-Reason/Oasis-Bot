@@ -69,6 +69,10 @@ export function canHost(role: CommunityRole) {
   return ROLE_NAMES.indexOf(role) >= ROLE_NAMES.indexOf("Event Host");
 }
 
+export function canViewTeam(role: CommunityRole) {
+  return role === "Community Guide" || role === "Moderator" || role === "Admin";
+}
+
 export function canDeleteEvent(role: CommunityRole) {
   return role === "Moderator" || role === "Admin";
 }

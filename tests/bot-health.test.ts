@@ -19,7 +19,7 @@ test("deployment time belongs to the running revision", t => {
   assert.equal(serviceInfo().version, "v1.0.0.2");
 });
 
-test("admin health checks, two-step login and protection against replacing a live session", async t => {
+test("team health checks, two-step login and protection against replacing a live session", async t => {
   const env = process.env;
   const adapter = axios.defaults.adapter;
   const original = { findUnique: prisma.guildConfig.findUnique, upsert: prisma.guildConfig.upsert };
@@ -29,6 +29,7 @@ test("admin health checks, two-step login and protection against replacing a liv
     Object.assign(prisma.guildConfig, original);
   });
   process.env = { ...env, DRAFT_KEY: "ab".repeat(32), OASIS_GUILD_ID: "guild", ROLE_ADMIN_ID: "admin",
+    ROLE_MODERATOR_ID: "moderator", ROLE_COMMUNITY_GUIDE_ID: "guide", ROLE_EVENT_HOST_ID: "host",
     VRC_USERNAME: "mock+user@example.com", VRC_PASSWORD: "a:b /%+雪" };
   delete process.env.DRAFT_KEY_FILE;
   let cookie = "";
@@ -62,7 +63,7 @@ test("admin health checks, two-step login and protection against replacing a liv
     upsert: async ({ update }: { update: { vrcLoginToken: string } }) => { cookie = update.vrcLoginToken; },
   });
   const { startDraftServer } = await import("../apps/bot/src/draftServer");
-  const roles = new Set(["moderator"]);
+  const roles = new Set(["host"]);
   const client = { isReady: () => true, guilds: { fetch: async () => ({
     members: { fetch: async () => ({ roles: { cache: roles } }) },
   }) } } as unknown as Client;
@@ -76,6 +77,12 @@ test("admin health checks, two-step login and protection against replacing a liv
   });
   assert.equal((await call("health")).status, 403);
   assert.equal((await call("vrchat")).status, 403);
+  for (const role of ["moderator", "guide"]) {
+    roles.add(role);
+    assert.equal((await call("health")).status, 200);
+    assert.equal((await call("vrchat")).status, 403);
+    roles.delete(role);
+  }
   assert.equal(logins, 0);
   roles.add("admin");
   assert.equal((await (await call("health")).json()).vrchat, "disconnected");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, Shield, LayoutDashboard, CalendarDays, Tickets, Crown, Cookie, Settings, BookOpen, ChevronDown, CalendarPlus, List, LogOut } from "lucide-react";
 import { Brand } from "./brand";
-import { canHost, type CommunityRole } from "@oasis/shared";
+import { canHost, canViewTeam, type CommunityRole } from "@oasis/shared";
 import { usePremium } from "./use-premium";
 
 function PremiumCrown({ expires }: { expires: number }) {
@@ -54,7 +54,7 @@ export function MemberHeader({ name, role, avatar, expires }: { expires: number;
           <a href="https://docs.virtual-oasis.co.uk/event-hosting/" target="_blank" rel="noopener noreferrer"><BookOpen size={16}/> Guide</a>
         </NavMenu>
       )}
-      {role === "Admin" && <NavMenu id="admin-links" active={pathname.startsWith("/admin/")} label={<><Shield size={18}/> Admin</>}>
+      {canViewTeam(role) && <NavMenu id="admin-links" active={pathname.startsWith("/admin/")} label={<><Shield size={18}/> Team</>}>
         <Link href="/admin/health" aria-current={pathname === "/admin/health" ? "page" : undefined}><Activity size={16}/> Bot Health</Link>
       </NavMenu>}
       <Link href="/settings" className={pathname === "/settings" ? "nav-link active" : "nav-link"} aria-current={pathname === "/settings" ? "page" : undefined}><Settings size={18}/> Settings</Link>

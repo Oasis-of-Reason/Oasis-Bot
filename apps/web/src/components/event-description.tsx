@@ -1,3 +1,4 @@
+import { openDiscord } from "./discord-link";
 import { createElement, type ReactNode } from "react";
 
 const tags = { "**": "strong", "*": "em", "__": "u", "_": "em", "~~": "s" } as const;
@@ -5,7 +6,7 @@ type Marker = keyof typeof tags;
 
 function webLink(url: string, label: string, key: number) {
   if (!URL.canParse(url) || !/^https?:\/\//i.test(url)) return null;
-  return createElement("a", { key, href: url, target: "_blank", rel: "noopener noreferrer" }, label);
+  return createElement("a", { key, href: url, onClick: openDiscord, target: "_blank", rel: "noopener noreferrer" }, label);
 }
 
 // Only generate known inline elements. All other text stays escaped by React.

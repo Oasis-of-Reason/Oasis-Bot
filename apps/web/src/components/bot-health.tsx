@@ -27,7 +27,7 @@ function ServiceCard({ name, info, online }: { name: string; info?: ServiceInfo 
   </section>;
 }
 
-export function BotHealthView() {
+export function BotHealthView({ canLogin }: { canLogin: boolean }) {
   const { data, error, loading, refresh } = useCommunityData<HealthReport>(endpoint);
   const [method, setMethod] = useState<"totp" | "emailotp" | null>(null);
   const [message, setMessage] = useState("");
@@ -35,7 +35,7 @@ export function BotHealthView() {
   const report = error ? null : data;
   const bot = report?.bot;
   const connected = bot?.vrchat === "connected";
-  const disabled = busy || !bot?.configured || bot.vrchat !== "disconnected";
+  const disabled = !canLogin || busy || !bot?.configured || bot.vrchat !== "disconnected";
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +95,7 @@ export function BotHealthView() {
           {method && !connected && <button className="button button-ghost" type="button" disabled={busy}
             onClick={() => { setMethod(null); setMessage(""); }}>Cancel</button>}
         </form>
-        <p role="status">{!connected && (message || (bot && !bot.configured ? "VRChat credentials are missing on the bot." : ""))}</p>
+        <p role="status">{!connected && (!canLogin ? "Only admins can log in to VRChat." : message || (bot && !bot.configured ? "VRChat credentials are missing on the bot." : ""))}</p>
       </section>
     </div>
   </>;

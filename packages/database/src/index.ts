@@ -61,13 +61,14 @@ export async function getCookieBalance(guildId: string, userId: string): Promise
 
 export async function getCookieStanding(guildId: string, userId: string) {
   // Match /cookie-leaderboard, including its ascending Discord ID tie-break.
-  const [row] = await prisma.$queryRaw<Array<{ balance: number; ahead: bigint }>>(Prisma.sql`
-    SELECT me.cookies AS balance, (
+  const [row] = await prisma.$queryRaw<Array<{ balance: number; ahead: bigint; lastLazuClaim: Date | null }>>(Prisma.sql`
+    SELECT me.cookies AS balance, me.lastLazuClaim, (
       SELECT COUNT(*) FROM CookiesUser peer
       WHERE peer.guildId = me.guildId AND
         (peer.cookies > me.cookies OR (peer.cookies = me.cookies AND peer.userId < me.userId))
     ) AS ahead
     FROM CookiesUser me WHERE me.guildId = ${guildId} AND me.userId = ${userId}
   `);
-  return row ? { balance: row.balance, rank: Number(row.ahead) + 1 } : { balance: 0, rank: null };
+  return { balance: row?.balance ?? 0, rank: row ? Number(row.ahead) + 1 : null,
+    lastClaim: row?.lastLazuClaim?.toISOString().slice(0, 10) ?? null };
 }

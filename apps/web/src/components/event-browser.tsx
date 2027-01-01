@@ -1,4 +1,5 @@
 "use client";
+import { openDiscord } from "./discord-link";
 import { PlatformRestriction } from "./platform-icons";
 import { AvatarRank } from "./avatar-rank";
 import { useEffect, useState } from "react";
@@ -85,7 +86,7 @@ function EventCard({ event, zone, now, refresh }: {
       <span className="browse-count"><Users size={16}/>{event.signupCount}{event.capacity > 0 ? " / " + event.capacity + " places" : " signed up"}</span>
       {event.vrcUrl && <a className="button button-ghost browse-service" href={event.vrcUrl} target="_blank" rel="noopener noreferrer"
         aria-label={"Open " + event.title + " in VRChat"} title="Open in VRChat"><VRChatIcon size={20}/></a>}
-      {event.url && <a className="button button-ghost browse-service" href={event.url} target="_blank" rel="noopener noreferrer"
+      {event.url && <a className="button button-ghost browse-service" href={event.url} onClick={openDiscord} target="_blank" rel="noopener noreferrer"
         aria-label={"Open " + event.title + " in Discord"} title="Open in Discord"><DiscordIcon size={20}/></a>}
       {event.accessible && <>
         <button className="button button-ghost" aria-haspopup="dialog" disabled={busy} onClick={() => { setNotice(""); setError(""); setOpened(true); }}>View details</button>

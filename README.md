@@ -9,6 +9,17 @@ The Oasis Discord bot and community website, sharing the existing MySQL database
 - `deploy` and `compose*.yaml`: Linux container builds, private MySQL and HTTPS proxy.
 - `memory/website-plan.md`: requirements, decisions, security considerations and implementation status.
 
+## Public calendar for VRChat
+
+`GET /api/public/calendar` returns JSON without login or an API key. The feed includes up to 500 ongoing and upcoming published events across all categories, ordered by start time. Responses are cached for up to 30 seconds. The member calendar at `/api/calendar` still requires login.
+
+Use `https://community.virtual-oasis.co.uk/api/public/calendar` with `VRCStringDownloader.LoadUrl` and parse the result with `VRCJson.TryDeserializeFromJson`. The root object contains `updatedAt` (UTC) and an `events` array. Each event includes:
+
+- `id`, `title`, `type`, `subtype`, `activity`, `platforms`, `requirements`, `signupCount` and `capacity`.
+- `startTime` in ISO 8601 UTC, `startUnix` and `endUnix` in Unix seconds, and `lengthMinutes`. An unknown duration has no end timestamp. Use plain text for host-supplied titles and activities.
+
+The community domain requires **Allow Untrusted URLs** under [VRChat's string loading rules](https://creators.vrchat.com/worlds/udon/string-loading/). For local testing, open [the local JSON feed](http://localhost:3100/api/public/calendar).
+
 ## Local development on Windows
 
 Use Node.js 22.12+ (22 or 24 LTS) and npm. Docker is optional for editing and running the website directly; a local/test MySQL instance is needed for authenticated pages.

@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePlatforms, highestRole, ROLE_NAMES, isActiveEvent, isEventOngoing, eventLink, dayKey, type RoleIds } from "../packages/shared/src";
+import { canViewTeam, parsePlatforms, highestRole, ROLE_NAMES, isActiveEvent, isEventOngoing, eventLink, dayKey, type RoleIds } from "../packages/shared/src";
 
 const roles = Object.fromEntries(ROLE_NAMES.map((name, i) => [name, String(100 + i)])) as RoleIds;
+test("Team menu is limited to guides, moderators and admins", () => {
+  assert.deepEqual(ROLE_NAMES.filter(canViewTeam), ["Community Guide", "Moderator", "Admin"]);
+});
 test("highest role follows the agreed hierarchy, with no member fallback", () => {
   assert.equal(highestRole([], roles), null);
   assert.equal(highestRole(["unrelated"], roles), null);

@@ -118,11 +118,11 @@ test("database integration: guild isolation, published visibility, cookies and l
     await assert.rejects(website.userSelfReminder.findMany());
     const tiedUser = "920000000000000009";
     await admin.cookiesUser.create({ data: { guildId: guild, userId: tiedUser, cookies: 42, lastCookieAttempt: now } });
-    assert.deepEqual(await getCookieStanding(guild, user), { balance: 42, rank: 1 });
-    assert.deepEqual(await getCookieStanding(guild, tiedUser), { balance: 42, rank: 2 });
-    assert.deepEqual(await getCookieStanding(guild, otherUser), { balance: -3, rank: 3 });
+    assert.deepEqual(await getCookieStanding(guild, user), { balance: 42, rank: 1, lastClaim: null });
+    assert.deepEqual(await getCookieStanding(guild, tiedUser), { balance: 42, rank: 2, lastClaim: null });
+    assert.deepEqual(await getCookieStanding(guild, otherUser), { balance: -3, rank: 3, lastClaim: null });
     const before = await admin.cookiesUser.count();
-    assert.deepEqual(await getCookieStanding(guild, "930000000000000001"), { balance: 0, rank: null });
+    assert.deepEqual(await getCookieStanding(guild, "930000000000000001"), { balance: 0, rank: null, lastClaim: null });
     assert.equal(await getCookieBalance(guild, "930000000000000001"), 0);
     assert.equal(await admin.cookiesUser.count(), before, "Viewing a missing balance must not create a user");
     assert.equal(await website.cookiesUser.count({ where: { guildId: guild, userId: user } }), 1);
@@ -137,6 +137,19 @@ test("database integration: guild isolation, published visibility, cookies and l
 
     const { checkDraftFlow } = await import("./draft-flow");
     await checkDraftFlow(admin, guild, user);
+
+    const { claimDailyCookies } = await import("../apps/bot/src/helpers/dailyCookies");
+    const claimant = "930000000000000001";
+    const claims = await Promise.all(Array.from({ length: 6 }, () => claimDailyCookies(guild, claimant, now, bot)));
+    const winners = claims.filter(c => c.amount > 0);
+    assert.equal(winners.length, 1);
+    assert.equal(await getCookieBalance(guild, claimant), winners[0].amount);
+    assert.equal((await getCookieStanding(guild, claimant)).lastClaim, "2026-12-12");
+    assert.equal((await claimDailyCookies(guild, claimant, new Date("2026-12-12T23:59:59Z"), bot)).amount, 0);
+    const next = await claimDailyCookies(guild, claimant, new Date("2026-12-13T00:00:00Z"), bot);
+    assert.ok(next.amount > 0);
+    assert.equal(await getCookieBalance(guild, claimant), winners[0].amount + next.amount);
+    assert.ok((await claimDailyCookies(guild, tiedUser, now, bot)).amount > 0);
 
     // Run the real scheduler without contacting Discord. Only the third user accepts start DMs.
     const { runOnce } = await import("../apps/bot/src/reminders/reminderWorker");

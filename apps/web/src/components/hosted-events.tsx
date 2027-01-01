@@ -1,4 +1,5 @@
 "use client";
+import { openDiscord } from "./discord-link";
 import { EventDialog } from "./event-details";
 import { LastUpdated } from "./last-updated";
 import { EventPages } from "./event-pages";
@@ -141,7 +142,7 @@ export function HostedEvents({ data, allowDelete, updatedAt }: { data: HostedPag
         </div>
         <div className="hosted-actions">
           <div className="hosted-links">
-            {event.url && <a href={event.url} target="_blank" rel="noopener noreferrer" className="discord-thread-link"><DiscordIcon size={16}/> Discord <ExternalLink size={13}/></a>}
+            {event.url && <a href={event.url} onClick={openDiscord} target="_blank" rel="noopener noreferrer" className="discord-thread-link"><DiscordIcon size={16}/> Discord <ExternalLink size={13}/></a>}
             {event.vrcUrl && <a href={event.vrcUrl} target="_blank" rel="noopener noreferrer" className="discord-thread-link"><VRChatIcon size={16}/> VRChat <ExternalLink size={13}/></a>}
           </div>
           <div className="hosted-buttons">

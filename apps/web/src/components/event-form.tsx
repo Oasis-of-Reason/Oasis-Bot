@@ -1,4 +1,5 @@
 "use client";
+import { openDiscord } from "./discord-link";
 import { AvatarRank } from "./avatar-rank";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, Clock3, ExternalLink, Eye, ImagePlus, SlidersHorizontal } from "lucide-react";
@@ -101,7 +102,7 @@ export function EventForm({ initial, host }: { initial?: Awaited<ReturnType<type
     <p>{initial?.published ? "Your changes are live on the calendar and in Discord." : "You can review and publish your draft in My Events."}</p>
     <div className="draft-result-actions">
       <a className="button button-primary" href={back}>My Events</a>
-      <a className="button button-ghost" href={created.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={18}/> Open in Discord <ExternalLink size={16}/></a>
+      <a className="button button-ghost" href={created.url} onClick={openDiscord} target="_blank" rel="noopener noreferrer"><DiscordIcon size={18}/> Open in Discord <ExternalLink size={16}/></a>
       <a className="button button-ghost" href="/events/new">Create another event</a>
     </div>
   </section>;

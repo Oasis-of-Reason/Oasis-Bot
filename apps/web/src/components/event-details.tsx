@@ -1,4 +1,5 @@
 "use client";
+import { openDiscord } from "./discord-link";
 import { PlatformIcons } from "./platform-icons";
 import { AvatarRank } from "./avatar-rank";
 import { useEffect, useRef, useState } from "react";
@@ -69,7 +70,7 @@ export function EventDialog({ event, zone, close, refresh, preview = false }: {
       {error ? <p role="alert">{error}</p> : !preview && <div role="status">{status}{data?.warning && <p>{data.warning}</p>}</div>}
       <div className="draft-actions">
         {current.vrcUrl && <a className="button button-ghost" href={current.vrcUrl} target="_blank" rel="noopener noreferrer"><VRChatIcon size={17}/>Open in VRChat</a>}
-        {current.url && <a className="button button-ghost" href={current.url} target="_blank" rel="noopener noreferrer"><DiscordIcon size={17}/>Open in Discord</a>}
+        {current.url && <a className="button button-ghost" href={current.url} onClick={openDiscord} target="_blank" rel="noopener noreferrer"><DiscordIcon size={17}/>Open in Discord</a>}
         {!preview && active && data && !data.hosting && !error && <button disabled={busy} className={"button " + (data.position ? "event-withdraw" : full ? "button-primary" : "event-signup")}
           onClick={() => void respond(data.position ? "withdraw" : "join")}>
           {busy ? "Saving…" : data.position ? "Sign off" : full ? "Join waiting list" : "Sign up"}
@@ -128,7 +129,7 @@ export function EventContent({ data }: {
       {data.scope && <div><dt>Instance</dt><dd>{data.scope === "Group" ? "Group only" : data.scope}</dd></div>}
       {data.type === "VRCHAT" && !!data.platforms.length && <div><dt>Platforms</dt><dd className="platform-list"><PlatformIcons platforms={data.platforms} labels/></dd></div>}
       {data.requirements && <div><dt>Requirements</dt><dd className="rank-detail">{data.type === "VRCHAT" && <AvatarRank value={data.requirements} decorative/>}{data.requirements}</dd></div>}
-      {(data.community || communityUrl) && <div><dt>Community</dt><dd>{communityUrl ? <a href={communityUrl} target="_blank" rel="noopener noreferrer">
+      {(data.community || communityUrl) && <div><dt>Community</dt><dd>{communityUrl ? <a href={communityUrl} onClick={openDiscord} target="_blank" rel="noopener noreferrer">
         {/^https:\/\/(www\.)?vrchat\.com\//i.test(communityUrl) && <VRChatIcon size={16}/>}
         {/^https:\/\/(www\.)?discord\.(gg|com)\//i.test(communityUrl) && <DiscordIcon size={16}/>}
         {data.community || communityUrl}</a> : data.community}</dd></div>}
